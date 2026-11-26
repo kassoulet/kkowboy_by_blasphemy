@@ -1,0 +1,108 @@
+ÚÄÄÄÄÄÄÄÄÄÄÄÄ¿
+³	     ³
+³	     ³
+³	     ³			 *
+³	     ³			 ³
+³	     ³			 ³
+ÃÄÄÄÄÄÄÄÄÄÄÄÄÙ			 ³
+³				 ³
+³				 ³
+³				 ³   ÚÄÄÄÄ¿
+³	 *  *			 ³   ³	  ³
+³    *	 ³  ³ÚÄÄÄÄÄ¿ ÚÄÄÄÄÄÄ¿	 ³   ³	  ³
+³    ³	 ³  ÃÙ	   ÀÄ´	    ³	 ³   ³	  ³
+³    ³	 ³  ³	     ³	    ³	 ³   ÀÄÄÄÄÅ¿
+³    ³	 ³  ³	     ³	    ³	 ³	  ³³
+³    ³	 ³  ³	     ³	    ³	 ³	  ³³
+ÀÄÄÄÄÁÄÄÄ´  ³	     ÃÄÄÄÄÄÄÁÄÄÄÄÁÄÄÄÄÄÄÄÄÙ³
+	 ÀÄÄÙ	     ³			   ÀÄÄÄÄÄÄ*
+		     ³
+		     ³
+		     ³
+		     ³
+		     ³
+		   * *
+		   ³
+ÚÄÄÄÄÄÄ¿	   ³
+³      ³	   ³			     *
+³      ³	   ³			     ³
+³      ³	   ³			     ³
+³      ³	   ³ *ÄÄÄÄÄ¿		     ³
+ÃÄÄÄÄÄÄÁÄÄÄÄÄÄÄ¿   ³	   ³		     ³
+³	       ³   ³	   ³		     ³
+³	       ³   ³ ÚÄÄÄÄÄ´ ÚÄÄÄÄÄÄÄÂÄÄÄÄÄ¿ ÃÄÄÄ¿
+³	       ³   ³ ³	   ³ ³	     ³	   ³ ³	 ³ ÚÄÄÄ¿
+³	       ³   ³ ³	   ³ ³	     ³	   ³ ³	 ³ ³   ³
+³	       ³   ³ ³	   ³ ÀÄÄÄÄ¿  ³	   ³ ³	 ³ ³   ³     *ÄÄÄ*
+³	       ³   ³ ³	   ³	  ³  ÃÄÄÄÄÄÁÄÙ	 ³ ³   ³
+ÀÄÄÄÄÄÄÄÄÄÄÄÄÄÄÁÄÄÄÁÄÁÄÄÄÄÄÁÄÄÄÄÄÄÙ  ³		 ³ ÀÄÄÄÅÄÄÄÄ*
+				     ³		 ÀÄÄÄÄÄÙ
+				     ³
+				     ³
+				     ³
+				     ³
+				     *
+
+*
+³
+ÃÄÄÄÄÂÄÄÄÄ¿   *  *
+³    ³	  ³   ³  ³
+³    ³	  ³   ³  ³
+³    ³	  ³   ³  ³
+³    ³	  ³   ³  ³
+³    *	  ³   ³  ³
+³	  ÀÄÄÄ´  ³
+*	      ÀÄÄ´
+		 ³
+		 ³
+		 ³
+	  *	 ³
+	  ³	 ³
+	  ÀÄÄÄÄÄÄÙ
+
+
+
+
+
+welkkome my friend
+
+we have kkome from far away to show you the magikk of our magikk show
+
+
+the people in this produkktion are
+
+     effekkts kkode : slyde    / blasphemy
+                      vipa     / purple
+
+             musikk : mellow-d / tpolm
+
+          graphikks : thorsten / purple
+                      byter    / blasphemy
+                      mads     / purple
+
+     direkktx kkode : rbecue   / purple
+
+         askkii art : ekkho    / fudGe
+
+  underkkover agent : kkraft   / fudGe
+
+
+if you would likke to view it, you should run the exefile to start the demo
+
+kkommand line options for kkowboy.exe and kkowboyw.exe are
+
+              audio : manual sound setup
+             window : run kkowboy in a window
+             lowmem : minimize memory requirements
+            hicolor : use hicolor instead of truecolor
+             triple : use triple buffering if possible (default)
+             double : use double buffering if possible
+             single : disable page buffering
+
+
+goodbye - see you at summer enkkounter
+
+
+info@purple.dk  people@blasphemy.dk
+www.purple.dk   www.blasphemy.dk
+

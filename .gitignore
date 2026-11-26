@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+re/golden*/
+re/assets/gold*/
+# originals stay untracked
+/KKOWBOY.DAT
+/KKOWBOY.EXE
+/KKOWBOYW.EXE
+/KKOWBOY.XM
+/re/assets/*
+!/re/assets/gold_montage.png
