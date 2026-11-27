@@ -1,0 +1,38 @@
+globalThis.KEEPPC=!!process.env.KEEPPC;
+// run.mjs SNAP_PREFIX GOLDDIR NFRAMES : load the emulator snapshot (re/snap.py K) into flat memory, resume the recompiled call chain
+// (F_flip@4a61c -> 1d47a -> 313e9 -> 1da3f), inject the MIDAS timer ISR (f_4e568) after each blit as many times as the emulator saw ticks during that frame,
+// compare the 512x256 window of the 640x480x24 LFB (0x30000000) at every blit return with golden/frames.zl.
+import fs from 'fs'; import zlib from 'zlib';
+import * as R from './js/x86rt.mjs';
+import * as G from './js/kk.gen.mjs';
+const [,, SNAP, GOLD, N0] = process.argv, N = +N0;
+const j = JSON.parse(fs.readFileSync(SNAP + '.json')), bin = fs.readFileSync(SNAP + '.bin');
+j.pages.forEach((p, i) => R.m8.set(bin.subarray(i * 4096, i * 4096 + 4096), p));
+const ev = fs.readFileSync(GOLD + '/ev.jsonl', 'utf8').trim().split('\n').map(l => JSON.parse(l));
+const gfd = fs.openSync(GOLD + '/frames.zl', 'r'); const goff = [];
+{ let o = 0; const h = Buffer.alloc(4); const sz = fs.fstatSync(gfd).size; while (o + 4 <= sz && goff.length < N + 2) { fs.readSync(gfd, h, 0, 4, o); goff.push(o + 4); o += 4 + h.readUInt32LE(0); } }
+const gold = k => { const h = Buffer.alloc(4); fs.readSync(gfd, h, 0, 4, goff[k] - 4); const z = Buffer.alloc(h.readUInt32LE(0)); fs.readSync(gfd, z, 0, z.length, goff[k]); return zlib.inflateSync(z); };
+const K0 = +(process.env.K0 || 0);
+if (process.env.PC53) R.setPC53(true);   // kkowboy runs the x87 with 24-bit precision control (CW 0x127f-like): default of x86rt
+class Done extends Error {}
+let k = K0 + 1, inj = false, ok = 0, bad = 0, firstBad = -1, first = true; const t0 = Date.now();
+const isr = () => { const r = G.getRegs(); G.setRegs({ ...r, esp: (r.esp - 12) | 0 }); G.FN[0x4e568](); };
+R.H.inp = () => 0; R.H.out = () => {};
+R.H.ind = a => { const f = G.FN[a]; if (!f) throw new Error('ind to non-function 0x' + a.toString(16)); f(); };
+R.H.tick = () => { if (inj) return; inj = true; const nt = ev[k][2] - ev[k - 1][2]; for (let i = 0; i < nt; i++) isr(); };   // the ticks that arrive while frame k renders; only read from frame k+1 on
+R.H.frame = () => {
+  if (process.env.CNT) console.log('frame', k, 'counter', R.rd32(0x10c9a0), 'pos', R.rd32(0x10c998).toString(16));
+  if (first) { first = false; return; }   // resume: the LFB is not part of the snapshot
+  const g = gold(k), L = 0x30000000; let d = 0;
+  for (let y = 0; y < 256; y++) { const o = L + ((112 + y) * 640 + 64) * 3; for (let x = 0; x < 1536; x++) if (R.m8[o + x] !== g[y * 1536 + x]) d++; }
+  if (process.env.DIAG && d) { let x0=1e9,x1=-1,y0=1e9,y1=-1,mx=0; for (let y=0;y<256;y++){const o=L+((112+y)*640+64)*3; for(let x=0;x<1536;x++){const e=Math.abs(R.m8[o+x]-g[y*1536+x]); if(e){x0=Math.min(x0,x/3|0);x1=Math.max(x1,x/3|0);y0=Math.min(y0,y);y1=Math.max(y1,y);mx=Math.max(mx,e);}}} console.log('  diag frame',k,'bbox x',x0,x1,'y',y0,y1,'maxerr',mx); }
+  if (d === 0) ok++; else { bad++; if (firstBad < 0) firstBad = k; if (bad < 4) console.log('frame', k, 'differs in', d, 'bytes'); }
+  if (process.env.DUMPF && k === +process.env.DUMPF) { const a=Buffer.alloc(256*1536); for (let y=0;y<256;y++) for(let x=0;x<1536;x++) a[y*1536+x]=R.m8[0x30000000+((112+y)*640+64)*3+x]; fs.writeFileSync('/tmp/kk/s/js.rgb',a); fs.writeFileSync('/tmp/kk/s/gold.rgb',g); }
+  if (process.env.DUMP && k === +process.env.DUMP) fs.writeFileSync('/tmp/kk/s/dump.bin', R.m8.subarray(0, 0x5400000));
+  if (k >= K0 + N) throw new Done();
+  k++; inj = false;
+};
+const r = j.regs; G.setRegs({ eax: r.EAX | 0, ecx: r.ECX | 0, edx: r.EDX | 0, ebx: r.EBX | 0, esp: r.ESP | 0, ebp: r.EBP | 0, esi: r.ESI | 0, edi: r.EDI | 0 });
+try { for (const e of [0x4a61c, 0x1d47a, 0x313e9, 0x1da3f]) G.FN[e](); }
+catch (e) { if (!(e instanceof Done)) { console.log('STOP:', e.message.split('\n')[0], 'at frame', k); console.log((e.stack || '').split('\n').slice(1, 5).join('\n')); } }
+console.log('exact frames', ok, 'differing', bad, 'first bad', firstBad, 'reached', k, 'in', Date.now() - t0, 'ms');
