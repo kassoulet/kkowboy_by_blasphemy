@@ -48,6 +48,7 @@ def memexpr(s):   # [..] or ds:0x..  -> JS address expression
     m=re.search(r'\[(.*)\]',s); terms=re.findall(r'([+-]?)([a-z0-9*]+)',m.group(1)); out=[]
     for sg,t in terms:
         sg=sg or '+'
+        if t.startswith('eiz'): continue   # SIB with no index (padding nops like lea eax,[eax+eiz*1+0])
         if '*' in t: r,sc=t.split('*'); e='(%s*%s)'%(r,sc)
         else: e=t
         out.append(sg+e)

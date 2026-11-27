@@ -1,10 +1,17 @@
 // Runtime for the statically recompiled original code (sqr338.gen.mjs): flat memory + x87 stack. Adapted from ../_done/plastikx/web/js/x86rt.mjs. The guest x87 runs with 24-bit precision control: add/sub/mul/div/sqrt results are rounded to float32 (F). Memory = low 128 MB of the guest (re/snap2flat.py).
 const MEM=0x30100000; export const buf=new ArrayBuffer(MEM), m8=new Uint8Array(buf), dv=new DataView(buf);
 export const rd8=a=>m8[a],rd16=a=>dv.getUint16(a,true),rd32=a=>dv.getInt32(a,true),wr8=(a,v)=>{m8[a]=v;},wr16=(a,v)=>{dv.setUint16(a,v,true)},wr32=(a,v)=>{dv.setInt32(a,v,true)};
-export const rdf32=a=>dv.getFloat32(a,true),rdf64=a=>dv.getFloat64(a,true),wrf32=(a,v)=>{dv.setFloat32(a,v,true)},wrf64=(a,v)=>{dv.setFloat64(a,v,true)};
+export const rdf32=a=>dv.getFloat32(a,true),rdf64=a=>dv.getFloat64(a,true),wrf32=(a,v)=>{dv.setFloat32(a,C.cw&0xc00?f32rc(v):v,true)},wrf64=(a,v)=>{dv.setFloat64(a,v,true)};
 export const f=new Float64Array(16), S={sp:8,fsw:0,pos:()=>0,present:()=>{},blk:()=>{}};
 export const fpush=v=>{f[--S.sp]=v;}, fxch=i=>{const t=f[S.sp];f[S.sp]=f[S.sp+i];f[S.sp+i]=t;}, sx16=v=>v<<16>>16;
-export const C={cw:0};   // x87 control word: RC (bits 10-11) picks the rounding of fist/fistp/frndint, PC (8-9) 24-bit vs wider results (see setcw)
+export const C={cw:0};
+// fstp m32 honours the x87 rounding control (RC bits 10-11: 1 down, 2 up, 3 toward zero): directed rounding of the double to float32
+const _f=new Float32Array(1),_i=new Uint32Array(_f.buffer);
+const f32rc=v=>{_f[0]=v;const r=_f[0];if(r!==r||r===v||!isFinite(r))return v;const rc=(C.cw>>10)&3;
+ const wantUp=rc===2||(rc===3&&v<0);                       // up, or truncation of a negative value
+ if(wantUp?r>=v:r<=v)return v;                             // nearest already went the required way
+ _f[0]=r;if(r===0){_i[0]=wantUp?1:0x80000001;return _f[0];}
+ _i[0]+=((r>0)===wantUp)?1:-1;return _f[0];};   // x87 control word: RC (bits 10-11) picks the rounding of fist/fistp/frndint, PC (8-9) 24-bit vs wider results (see setcw)
 const rnd=v=>{const rc=(C.cw>>10)&3;if(rc===1)return Math.floor(v);if(rc===2)return Math.ceil(v);if(rc===3)return Math.trunc(v);const r=Math.round(v);return (Math.abs(v-Math.trunc(v))===0.5&&(r&1))?r-1:r;};
 export const fist=v=>{if(!(Math.abs(v)<2147483648))return -2147483648;return rnd(v)|0;};
 export const rint=v=>rnd(v);
