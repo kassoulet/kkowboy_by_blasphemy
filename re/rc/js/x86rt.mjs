@@ -1,7 +1,7 @@
 // Runtime for the statically recompiled original code (sqr338.gen.mjs): flat memory + x87 stack. Adapted from ../_done/plastikx/web/js/x86rt.mjs. The guest x87 runs with 24-bit precision control: add/sub/mul/div/sqrt results are rounded to float32 (F). Memory = low 128 MB of the guest (re/snap2flat.py).
 const MEM=0x30100000; export const buf=new ArrayBuffer(MEM), m8=new Uint8Array(buf), dv=new DataView(buf);
-export const rd8=a=>m8[a],rd16=a=>dv.getUint16(a,true),rd32=a=>dv.getInt32(a,true),wr8=(a,v)=>{m8[a]=v;},wr16=(a,v)=>dv.setUint16(a,v,true),wr32=(a,v)=>dv.setInt32(a,v,true);
-export const rdf32=a=>dv.getFloat32(a,true),rdf64=a=>dv.getFloat64(a,true),wrf32=(a,v)=>dv.setFloat32(a,v,true),wrf64=(a,v)=>dv.setFloat64(a,v,true);
+export const rd8=a=>m8[a],rd16=a=>dv.getUint16(a,true),rd32=a=>dv.getInt32(a,true),wr8=(a,v)=>{m8[a]=v;},wr16=(a,v)=>{dv.setUint16(a,v,true)},wr32=(a,v)=>{dv.setInt32(a,v,true)};
+export const rdf32=a=>dv.getFloat32(a,true),rdf64=a=>dv.getFloat64(a,true),wrf32=(a,v)=>{dv.setFloat32(a,v,true)},wrf64=(a,v)=>{dv.setFloat64(a,v,true)};
 export const f=new Float64Array(16), S={sp:8,fsw:0,pos:()=>0,present:()=>{},blk:()=>{}};
 export const fpush=v=>{f[--S.sp]=v;}, fxch=i=>{const t=f[S.sp];f[S.sp]=f[S.sp+i];f[S.sp+i]=t;}, sx16=v=>v<<16>>16;
 export const C={cw:0};   // x87 control word: RC (bits 10-11) picks the rounding of fist/fistp/frndint, PC (8-9) 24-bit vs wider results (see setcw)
@@ -29,7 +29,7 @@ export const fp_add_st=i=>{f[S.sp]=addr(f[S.sp],f[S.sp+i]);},fp_mul_st=i=>{f[S.s
 export const fp_add_to=i=>{f[S.sp+i]=addr(f[S.sp+i],f[S.sp]);},fp_mul_to=i=>{f[S.sp+i]=mulr(f[S.sp+i],f[S.sp]);},fp_sub_to=i=>{f[S.sp+i]=addr(f[S.sp+i],-f[S.sp]);},fp_subr_to=i=>{f[S.sp+i]=addr(f[S.sp],-f[S.sp+i]);},fp_div_to=i=>{f[S.sp+i]=divr(f[S.sp+i],f[S.sp]);},fp_divr_to=i=>{f[S.sp+i]=divr(f[S.sp],f[S.sp+i]);};
 const cmp=(a,b)=>{S.fsw=a!==a||b!==b?0x4500:a>b?0:a<b?0x100:0x4000;};
 export const fp_com=v=>cmp(f[S.sp],v), fp_com_st=i=>cmp(f[S.sp],f[S.sp+i]);
-export const n_fpatan=()=>{fxch(1);const x=f[S.sp],y=f[S.sp+1];f[S.sp+1]=Math.atan2(y,x);S.sp++;};
+export const n_fpatan=()=>{fxch(1);const x=f[S.sp],y=f[S.sp+1];f[S.sp+1]=datan2(y,x);S.sp++;};
 export const n_pos=()=>S.pos(), n_present=()=>S.present();
 // hooks the driver fills in: out(port,val) VGA ports, n_poll() frame poll 0x1ca79, n_open/n_read file loader, present(buf), memset, ext(addr) = call into code that was not recompiled
 export const H={out(){},n_poll(){throw new Error('n_poll')},n_open(){throw new Error('n_open')},slurp(){throw new Error('slurp')},n_read(){},present(){},};
@@ -40,10 +40,11 @@ export const wrf64i=(a,v)=>{let r=rnd(v);const lo=((r%4294967296)+4294967296)%42
 let brk=0x6000000; export const MS={q:null,i:0};   // MS.q = [[size,addr]...]: replay the guest's own malloc results (guest-heap-layout-dependent reads past a buffer then see the same bytes as the original)
 export const malloc=n=>{if(MS.q){let j=MS.i;while(j<MS.q.length&&MS.q[j][0]!==(n>>>0))j++;if(j<MS.q.length){MS.i=j+1;const a=MS.q[j][1];if(MS.q[j][2]){wr32(a-4,MS.q[j][2]);if(MS.q[j][3])wr32(a-4+(MS.q[j][2]&~1),MS.q[j][3]);}if(MS.q[j][4]){const t=atob(MS.q[j][4]);m8.fill(0,a,a+n);for(let i=0;i<t.length;i++)m8[a+i]=t.charCodeAt(i);}return a;}}const p=brk;brk+=((n+15)&~15)+64;return p;}, memcpy=(d,s,n)=>{m8.copyWithin(d,s,s+n);return d;}, inp=p=>H.inp?H.inp(p):0, ind=a=>H.ind(a);
 // transcendental natives (the guest ran under QEMU/Unicorn: its x87 sin/exp are the host libm's double functions)
-export const cos=x=>Math.cos(x);
-export const sin=x=>{let r=Math.sin(x);if(H.tlog)H.tlog('s',x,r);return r;}, exp=x=>{   // 0x3c4c2 = fmul log2e; frndint; fsub; f2xm1; fld1; fadd; fscale at 24-bit precision: the product and the +1 round to float32
+import {sin as dsin,cos as dcos,atan2 as datan2,pow2 as dpow2,log as dlog} from './libm.mjs';
+export const cos=x=>dcos(x);
+export const sin=x=>{let r=dsin(x);if(H.tlog)H.tlog('s',x,r);return r;}, exp=x=>{   // 0x3c4c2 = fmul log2e; frndint; fsub; f2xm1; fld1; fadd; fscale at 24-bit precision: the product and the +1 round to float32
   if(x<=-709.7827128933839)return 0; const t=F(x*Math.LOG2E); let n=Math.round(t); if(Math.abs(t-Math.trunc(t))===0.5&&(n&1))n-=1;
-  const r=F(Math.pow(2,F(t-n))-1+1)*Math.pow(2,n); if(H.tlog)H.tlog('e',x,r); return r;}, ln=x=>(Math.log(x)/Math.log(2))*Math.LN2;   // ln: fyl2x as Unicorn does it (host double log(x)/log(2)*ln2)
+  const r=F(dpow2(F(t-n))-1+1)*Math.pow(2,n); if(H.tlog)H.tlog('e',x,r); return r;}, ln=x=>(dlog(x)/dlog(2))*Math.LN2;   // ln: fyl2x as Unicorn does it (host double log(x)/log(2)*ln2)
 // 0x3c354 = pow(st0=x, st1=y) of the Watcom runtime: integer y with 1<=|y|<2^240 uses square-and-multiply with every fmul rounded to float32 (24-bit precision control); otherwise exp(F(ln2*y) * log2|x|)
 export const pow=(x,y)=>{
   if(x===0)return 0;
@@ -52,7 +53,15 @@ export const pow=(x,y)=>{
     k=Math.floor(k/2); let c=a, r=a; while(k){c=F(c*c); if(k&1)r=F(r*c); k=Math.floor(k/2);}
     return y<0?F(1/r):r;
   }
-  return exp((Math.log(Math.abs(x))/Math.log(2))*F(Math.LN2*y));
+  return exp((dlog(Math.abs(x))/dlog(2))*F(Math.LN2*y));
 };
-export const n_atan2=()=>{const a=f[S.sp],b=f[S.sp+1];S.sp++;f[S.sp]=Math.atan2(a,b);};   // fxch st1; fpatan
+export const n_atan2=()=>{const a=f[S.sp],b=f[S.sp+1];S.sp++;f[S.sp]=datan2(a,b);};   // fxch st1; fpatan
 const FS=[]; export const fsave=()=>{FS.push([S.sp,Array.from(f)]);S.sp=8;}, frstor=()=>{const [sp,a]=FS.pop();S.sp=sp;f.set(a);};
+
+export const fprem=()=>{const a=f[S.sp],b=f[S.sp+1],q=Math.trunc(a/b);f[S.sp]=a%b;S.fsw=((q&4)?0x100:0)|((q&1)?0x4000:0)|((q&2)?0x200:0);};   // fprem always completes (C2=0)
+export const AR={p:0x10000000}; export const aalloc=n=>{const a=AR.p;AR.p+=(n+0xfff)&~0xfff;return a;};   // = emucore.aalloc
+export const DSL={v:0x3fffffff};
+export const fpatan=()=>{const x=f[S.sp],y=f[S.sp+1];f[S.sp+1]=datan2(y,x);S.sp++;};
+export const rdf80=a=>{const lo=dv.getUint32(a,true),hi=dv.getUint32(a+4,true),se=dv.getUint16(a+8,true),e=se&0x7fff;if(e===0&&hi===0&&lo===0)return se&0x8000?-0:0;if(e===0x7fff)return(hi*4294967296+lo)%2**63===0?(se&0x8000?-Infinity:Infinity):NaN;const v=(hi*4294967296+lo)*Math.pow(2,e-16383-63);return se&0x8000?-v:v;};
+export const wrf80=(a,v)=>{let s=v<0||Object.is(v,-0)?0x8000:0;v=Math.abs(v);let e=0,m=0n;if(v===Infinity){e=0x7fff;m=1n<<63n;}else if(v!==v){e=0x7fff;m=3n<<62n;}else if(v!==0){let ex=Math.floor(Math.log2(v));if(Math.pow(2,ex)>v)ex--;if(Math.pow(2,ex+1)<=v)ex++;e=ex+16383;m=BigInt(v/Math.pow(2,ex)*Math.pow(2,52))<<11n;}dv.setUint32(a,Number(m&0xffffffffn),true);dv.setUint32(a+4,Number(m>>32n),true);dv.setUint16(a+8,e|s,true);};
+export const pow2=dpow2, log=dlog;

@@ -81,7 +81,7 @@ def put(o,v):
     r=R8H[e]; return '%s=(%s&~0xff00)|(((%s)&0xff)<<8);'%(r,r,v)
 def sx(v,sz): return '(%s)'%v if sz==32 else ('((%s)<<%d>>%d)'%(v,32-sz,32-sz))
 def zx(v,sz): return '(%s)'%v if sz==32 else '((%s)&%s)'%(v,hex((1<<sz)-1))
-COND={'e':'zf','ne':'!zf','l':'(sf!==of)','ge':'(sf===of)','le':'(zf||sf!==of)','g':'(!zf&&sf===of)','b':'cf','ae':'!cf','be':'(cf||zf)','a':'(!cf&&!zf)','s':'sf','ns':'!sf','z':'zf','nz':'!zf','c':'cf','nc':'!cf'}
+COND={'e':'zf','ne':'!zf','l':'(sf!==of)','ge':'(sf===of)','le':'(zf||sf!==of)','g':'(!zf&&sf===of)','b':'cf','ae':'!cf','be':'(cf||zf)','a':'(!cf&&!zf)','s':'sf','ns':'!sf','z':'zf','nz':'!zf','c':'cf','nc':'!cf','p':'pf','np':'!pf'}
 def fl(sz,res,cfe='0',ofe='0'):   # flags from a result expression (already computed into t)
     sh=sz-1
     return 'zf=(%s)===0;sf=((%s)>>>%d&1)===1;cf=%s;of=%s;'%(zx('t',sz) if sz<32 else 't',zx('t',sz) if sz<32 else 't',sh,cfe,ofe)
@@ -105,6 +105,9 @@ def gen(a):
     if m=='enter': return 'esp=(esp-4)|0;wr32(esp,ebp);ebp=esp;'
     if m in('cld','fwait','sti','cli','pushf','popf'): return ''   # ISR: interrupt flag / chained-old-handler pushf+call far+iretd are net zero
     if m=='call' and 'FWORD' in o: return ''
+    if m=='int' and ops[0]=='0x21': return 'a_=(eax>>8)&255;if(a_===0x4a){R.DSL.v=(((ebx>>>0)-1)*4096+4095)>>>0;cf=false;}else if(a_!==0xed)throw new Error("int21 "+a_.toString(16));'   # emulator: 4A resizes DS (ES=DS in the heap-grow path), ED is a no-op
+    if m=='int' and ops[0]=='0x31': return 'if((eax&0xffff)!==0x501)throw new Error("dpmi "+(eax&0xffff).toString(16));a_=R.aalloc(((ebx&0xffff)*65536+(ecx&0xffff))>>>0);ebx=a_>>>16;ecx=a_&0xffff;esi=0;edi=(a_&0xffff)|1;cf=false;'   # DPMI alloc block: the emulator's bump arena
+    if m=='lsl': return put(opnd(ops[0]),'R.DSL.v|0')   # DS descriptor limit (the emulator starts at 0x3fffffff: limit 0x3fff, G=1; int21/4A resizes it)
     if m=='iret': return 'esp=(esp+12)|0;return;'
     if m=='in' and ops[0]=='al': return 'eax=(eax&~0xff)|(R.inp(edx&0xffff)&0xff);'
     if m=='shrd' and re.match(r'^(0x)?[0-9a-f]+$',ops[2]):
@@ -183,7 +186,7 @@ def gen(a):
         if w<32:   # 8/16-bit rotate (the LZW bit reader 0x2c6e2 uses ror dh,1)
             M=(1<<w)-1; return 'a_=%s&%d;k_=(%s)%%%d;t=k_?(%s)&%d:a_;'%(v,M,kk,w,'(a_<<k_|a_>>>(%d-k_))'%w if m=='rol' else '(a_>>>k_|a_<<(%d-k_))'%w,M)+put(d,'t')
         return 'a_=%s>>>0;k_=%s;t=k_?(%s):a_|0;'%(v,kk,'(a_<<k_|a_>>>(32-k_))|0' if m=='rol' else '(a_>>>k_|a_<<(32-k_))|0')+put(d,'t')
-    if m=='sahf': return 'cf=(eax>>8&1)===1;zf=(eax>>14&1)===1;sf=(eax>>15&1)===1;'
+    if m=='sahf': return 'pf=(eax>>10&1)===1;cf=(eax>>8&1)===1;zf=(eax>>14&1)===1;sf=(eax>>15&1)===1;'
     if m=='div': s=opnd(ops[0]); return 'k_=%s>>>0;if(edx===0){q_=Math.floor((eax>>>0)/k_);r_=(eax>>>0)-q_*k_;}else{b_=((BigInt(edx>>>0)<<32n)|BigInt(eax>>>0));q_=Number(b_/BigInt(k_));r_=Number(b_%%BigInt(k_));}eax=q_|0;edx=r_|0;'%get(s)   # unsigned; ponytail: no #DE on divide by zero or quotient overflow
     if m=='xchg' and ops[0]!=ops[1]: d=opnd(ops[0]); s=opnd(ops[1]); return 'x_=%s;'%get(d)+put(d,get(s))+put(s,'x_')
     if m=='movs':   # single string move, DF clear
@@ -230,12 +233,15 @@ def fpu_(a,b,m,o):
             if reg==5: return 'R.setcw(rd16(%s));'%ad   # fldcw: rounding control (fist/frndint) and precision are modelled
             if reg==7: return 'wr16(%s,R.C.cw);'%ad
         if o0==0xdd:
+            if reg==7: return 'wr16(%s,S.fsw);'%ad
             if reg==0: return 'fpush(rdf64(%s));'%ad
             if reg==2: return 'wrf64(%s,f[sp]);'%ad
             if reg==6: return 'R.fsave();'   # timer-callback FPU save/restore: kept in a JS stack
             if reg==4: return 'R.frstor();'
             if reg==3: return 'wrf64(%s,f[sp]);sp++;'%ad
         if o0==0xdb:
+            if reg==5: return 'fpush(R.rdf80(%s));'%ad
+            if reg==7: return 'R.wrf80(%s,f[sp]);sp++;'%ad
             if reg==0: return 'fpush(rd32(%s)|0);'%ad
             if reg in(2,3): return 'wr32(%s,fist(f[sp]));%s'%(ad,'sp++;' if reg==3 else '')
         if o0==0xdf and reg in(2,3): return 'wr16(%s,fist(f[sp]));%s'%(ad,'sp++;' if reg==3 else '')
@@ -253,7 +259,7 @@ def fpu_(a,b,m,o):
     if o0==0xd9:
         if reg==0: return 'fpush(f[sp+%d]);'%i
         if reg==1: return 'fxch(%d);'%i
-        t={(4,0):'f[sp]=-f[sp];',(4,1):'f[sp]=Math.abs(f[sp]);',(5,0):'fpush(1);',(5,6):'fpush(0);',(7,2):'f[sp]=Math.sqrt(f[sp]);',(7,6):'f[sp]=Math.sin(f[sp]);',(7,7):'f[sp]=Math.cos(f[sp]);',(7,4):'f[sp]=R.rint(f[sp]);'}
+        t={(4,0):'f[sp]=-f[sp];',(4,1):'f[sp]=Math.abs(f[sp]);',(5,0):'fpush(1);',(5,2):'fpush(Math.LOG2E);',(5,5):'fpush(Math.LN2);',(6,0):'f[sp]=R.pow2(f[sp])-1;',(6,3):'R.fpatan();',(6,1):'f[sp+1]=R.log(f[sp])/Math.log(2)*f[sp+1];sp++;',(7,0):'R.fprem();',(4,4):'R.fp_com(0);',(7,5):'f[sp]=f[sp]*Math.pow(2,Math.trunc(f[sp+1]));',(5,6):'fpush(0);',(7,2):'f[sp]=Math.sqrt(f[sp]);',(7,6):'f[sp]=R.sin(f[sp]);',(7,7):'f[sp]=R.cos(f[sp]);',(7,4):'f[sp]=R.rint(f[sp]);'}
         if (reg,i) in t: return t[(reg,i)]
         raise Exception('fpu d9 %x %x @%x'%(reg,i,a))
     if o0==0xdd:
@@ -315,7 +321,7 @@ BAD=[]
 def main():
     ents=[int(x,16) for x in sys.argv[sys.argv.index('--')+1:]]
     funcs=[]; todo=list(ents); done=set()
-    out=["// GENERATED by re/x86js.py from the original binary's code (see re/NOTES.md, recompiler evaluation).  Do not edit.\nimport * as R from './x86rt.mjs';\nconst {rd8,rd16,rd32,wr8,wr16,wr32,rdf32,rdf64,wrf32,wrf64,f,fpush,fxch,fist,sx16,fp_add,fp_mul,fp_sub,fp_subr,fp_div,fp_div_raw,fp_divr,fp_com,fp_add_st,fp_mul_st,fp_sub_st,fp_subr_st,fp_div_st,fp_divr_st,fp_com_st,fp_add_to,fp_mul_to,fp_sub_to,fp_subr_to,fp_div_to,fp_divr_to}=R;\nconst S=R.S;let k_=0,eax=0,ecx=0,edx=0,ebx=0,esp=0,ebp=0,esi=0,edi=0,cf=false,zf=false,sf=false,of=false,a_=0,b_=0,x_=0,t=0,q_=0,r_=0;\n// sp (x87 stack pointer) lives in S.sp: use accessor shims\n"]
+    out=["// GENERATED by re/x86js.py from the original binary's code (see re/NOTES.md, recompiler evaluation).  Do not edit.\nimport * as R from './x86rt.mjs';\nconst {rd8,rd16,rd32,wr8,wr16,wr32,rdf32,rdf64,wrf32,wrf64,f,fpush,fxch,fist,sx16,fp_add,fp_mul,fp_sub,fp_subr,fp_div,fp_div_raw,fp_divr,fp_com,fp_add_st,fp_mul_st,fp_sub_st,fp_subr_st,fp_div_st,fp_divr_st,fp_com_st,fp_add_to,fp_mul_to,fp_sub_to,fp_subr_to,fp_div_to,fp_divr_to}=R;\nconst S=R.S;let k_=0,eax=0,ecx=0,edx=0,ebx=0,esp=0,ebp=0,esi=0,edi=0,cf=false,pf=false,zf=false,sf=false,of=false,a_=0,b_=0,x_=0,t=0,q_=0,r_=0;\n// sp (x87 stack pointer) lives in S.sp: use accessor shims\n"]
     body=[]
     while todo:
         e=todo.pop()
