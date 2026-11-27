@@ -9,7 +9,7 @@ re/assets/gold*/
 /KKOWBOY.XM
 /re/assets/*
 !/re/assets/gold_montage.png
-rc/code.dis
-rc/code.fix
-rc/js/kk.gen.mjs
-rc/e2
+re/rc/code.dis
+re/rc/code.fix
+re/rc/js/kk.gen.mjs
+re/rc/e2
