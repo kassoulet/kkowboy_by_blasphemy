@@ -106,7 +106,7 @@ def gen(a):
     if m=='enter': return 'esp=(esp-4)|0;wr32(esp,ebp);ebp=esp;'
     if m in('cld','fwait','sti','cli','pushf','popf'): return ''   # ISR: interrupt flag / chained-old-handler pushf+call far+iretd are net zero
     if m=='call' and 'FWORD' in o: return ''
-    if m=='int' and ops[0]=='0x21': return 'a_=(eax>>8)&255;if(a_===0x4a){R.DSL.v=(((ebx>>>0)-1)*4096+4095)>>>0;cf=false;}else if(a_!==0xed)throw new Error("int21 "+a_.toString(16));'   # emulator: 4A resizes DS (ES=DS in the heap-grow path), ED is a no-op
+    if m=='int' and ops[0]=='0x21': return 'a_=(eax>>8)&255;if(a_===0x2c){globalThis.KCLK=(globalThis.KCLK||0)+1;const t_=Math.floor(globalThis.KCLK/10);ecx=(10<<8)|(Math.floor(t_/6000)%60);edx=((Math.floor(t_/100)%60)<<8)|(t_%100);}else if(a_===0x2a){ecx=1997;edx=(4<<8)|4;eax=(eax&~255)|5;}else if(a_===0x4a){R.DSL.v=(((ebx>>>0)-1)*4096+4095)>>>0;cf=false;}else if(a_!==0xed)throw new Error("int21 "+a_.toString(16));'   # emulator: 4A resizes DS (ES=DS in the heap-grow path), ED is a no-op
     if m=='int' and ops[0]=='0x31': return 'if((eax&0xffff)!==0x501)throw new Error("dpmi "+(eax&0xffff).toString(16));a_=R.aalloc(((ebx&0xffff)*65536+(ecx&0xffff))>>>0);ebx=a_>>>16;ecx=a_&0xffff;esi=0;edi=(a_&0xffff)|1;cf=false;'   # DPMI alloc block: the emulator's bump arena
     if m=='lsl': return put(opnd(ops[0]),'R.DSL.v|0')   # DS descriptor limit (the emulator starts at 0x3fffffff: limit 0x3fff, G=1; int21/4A resizes it)
     if m=='iret': return 'esp=(esp+12)|0;return;'
@@ -260,7 +260,7 @@ def fpu_(a,b,m,o):
     if o0==0xd9:
         if reg==0: return 'fpush(f[sp+%d]);'%i
         if reg==1: return 'fxch(%d);'%i
-        t={(4,0):'f[sp]=-f[sp];',(4,1):'f[sp]=Math.abs(f[sp]);',(5,0):'fpush(1);',(5,2):'fpush(Math.LOG2E);',(5,5):'fpush(Math.LN2);',(6,0):'f[sp]=R.pow2(f[sp])-1;',(6,3):'R.fpatan();',(6,1):'f[sp+1]=R.log(f[sp])/Math.log(2)*f[sp+1];sp++;',(7,0):'R.fprem();',(4,4):'R.fp_com(0);',(7,5):'f[sp]=f[sp]*Math.pow(2,Math.trunc(f[sp+1]));',(5,6):'fpush(0);',(7,2):'f[sp]=Math.sqrt(f[sp]);',(7,6):'f[sp]=R.sin(f[sp]);',(7,7):'f[sp]=R.cos(f[sp]);',(7,4):'f[sp]=R.rint(f[sp]);'}
+        t={(4,0):'f[sp]=-f[sp];',(4,1):'f[sp]=Math.abs(f[sp]);',(5,0):'fpush(1);',(5,1):'fpush(Math.log2(10));',(5,3):'fpush(Math.PI);',(5,4):'fpush(Math.log10(2));',(5,2):'fpush(Math.LOG2E);',(5,5):'fpush(Math.LN2);',(6,0):'f[sp]=R.pow2(f[sp])-1;',(6,3):'R.fpatan();',(6,1):'f[sp+1]=R.log(f[sp])/Math.log(2)*f[sp+1];sp++;',(7,0):'R.fprem();',(4,4):'R.fp_com(0);',(7,5):'f[sp]=f[sp]*Math.pow(2,Math.trunc(f[sp+1]));',(5,6):'fpush(0);',(7,2):'f[sp]=Math.sqrt(f[sp]);',(7,6):'f[sp]=R.sin(f[sp]);',(7,7):'f[sp]=R.cos(f[sp]);',(7,4):'f[sp]=R.rint(f[sp]);'}
         if (reg,i) in t: return t[(reg,i)]
         raise Exception('fpu d9 %x %x @%x'%(reg,i,a))
     if o0==0xdd:

@@ -20,9 +20,9 @@ const reduce = x => { const k = Math.round(x / 1.5707963267948966); let r = sub(
 const ser = (r, odd) => { const r2 = mul(r, r); let s = D(0); if (odd) { for (let n = 27; n >= 1; n -= 2) s = add(mul(s, r2), (n >> 1) & 1 ? neg(INV[n]) : INV[n]); return mul(s, r); } for (let n = 28; n >= 0; n -= 2) s = add(mul(s, r2), (n >> 1) & 1 ? neg(INV[n]) : INV[n]); return s; };
 
 const trigDD = (x, wantSin) => { const [k, r] = reduce(x); const q = ((k % 4) + 4) % 4; const useSin = wantSin ? (q & 1) === 0 : (q & 1) === 1; const v = ser(r, useSin); return (wantSin ? q >= 2 : (q === 1 || q === 2)) ? neg(v) : v; };
-export const sin = x => x === 0 || !isFinite(x) || Math.abs(x) > 1e5 ? Math.sin(x) : trigDD(x, true)[0];
-export const cos = x => !isFinite(x) || Math.abs(x) > 1e5 ? Math.cos(x) : trigDD(x, false)[0];
-export const atan2 = (y, x) => {
+const sin0 = x => x === 0 || !isFinite(x) || Math.abs(x) > 1e5 ? Math.sin(x) : trigDD(x, true)[0];
+const cos0 = x => !isFinite(x) || Math.abs(x) > 1e5 ? Math.cos(x) : trigDD(x, false)[0];
+const atan20 = (y, x) => {
   if (!x || !y || !isFinite(x) || !isFinite(y) || Math.abs(x) > 1e150 || Math.abs(y) > 1e150 || (Math.abs(x) < 1e-150 && Math.abs(y) < 1e-150)) return Math.atan2(y, x);
   const a = Math.atan2(y, x), s = trigDD(a, true), c = trigDD(a, false);
   const num = sub(mulD(c, y), mulD(s, x)), den = add(mulD(c, x), mulD(s, y));
@@ -30,7 +30,17 @@ export const atan2 = (y, x) => {
 };
 const expDD = t => { const k = Math.round(t[0] / LN2[0]); let r = sub(t, mulD(LN2, k)); let s = D(1); for (let n = 27; n >= 1; n--) s = add(D(1), mul(s, div(r, D(n)))); return [s, k]; };
 // 2^x as glibc pow(2.0, x) (correctly rounded)
-export const pow2 = x => { if (!isFinite(x) || Math.abs(x) > 1000) return Math.pow(2, x); const n = Math.round(x), r = x - n; const [s] = expDD(mulD(LN2, r)); return (s[0] + s[1]) * Math.pow(2, n); };
+const pow20 = x => { if (!isFinite(x) || Math.abs(x) > 1000) return Math.pow(2, x); const n = Math.round(x), r = x - n; const [s] = expDD(mulD(LN2, r)); return (s[0] + s[1]) * Math.pow(2, n); };
 // natural log as glibc log(x)
-export const log = x => { if (!(x > 0) || !isFinite(x) || x < 1e-300) return Math.log(x); let e = Math.floor(Math.log2(x)); let m = x / Math.pow(2, e); if (m > Math.SQRT2) { m /= 2; e++; } else if (m < Math.SQRT1_2) { m *= 2; e--; }
+const log0 = x => { if (!(x > 0) || !isFinite(x) || x < 1e-300) return Math.log(x); let e = Math.floor(Math.log2(x)); let m = x / Math.pow(2, e); if (m > Math.SQRT2) { m /= 2; e++; } else if (m < Math.SQRT1_2) { m *= 2; e--; }
   const md = D(m), sdd = div(sub(md, D(1)), add(md, D(1))), s2 = mul(sdd, sdd); let t = D(0); for (let n = 47; n >= 1; n -= 2) t = add(mul(t, s2), div(D(1), D(n))); const l = add(mulD(LN2, e), mulD(mul(t, sdd), 2)); return l[0]; };
+
+// Exceptions: the few inputs where glibc's result is not the correctly rounded one (found by re/rc/mkexc.py from the inputs the demo really uses; the tables are loaded with loadExc).
+// Keys are the 16 hex digits of the float64 input(s). LOGM (a Map) records every call + our result, for mkexc.py.
+const _b = new Float64Array(1), _u = new Uint32Array(_b.buffer), hx = x => { _b[0] = x; return _u[1].toString(16).padStart(8, '0') + _u[0].toString(16).padStart(8, '0'); };
+export const EXC = { sin: Object.create(null), cos: Object.create(null), pow2: Object.create(null), log: Object.create(null), atan2: Object.create(null) };
+export const loadExc = o => { for (const n in EXC) Object.assign(EXC[n], o[n] || {}); };
+export const LOGM = { m: null };
+const w1 = (n, f) => x => { const k = hx(x), e = EXC[n][k]; const r = e !== undefined ? e : f(x); if (LOGM.m) LOGM.m.set(n + k, r); return r; };
+export const sin = w1('sin', sin0), cos = w1('cos', cos0), pow2 = w1('pow2', pow20), log = w1('log', log0);
+export const atan2 = (y, x) => { const k = hx(y) + hx(x), e = EXC.atan2[k]; const r = e !== undefined ? e : atan20(y, x); if (LOGM.m) LOGM.m.set('atan2' + k, r); return r; };

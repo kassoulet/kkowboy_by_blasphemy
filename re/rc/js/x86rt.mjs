@@ -1,10 +1,13 @@
 // Runtime for the statically recompiled original code (sqr338.gen.mjs): flat memory + x87 stack. Adapted from ../_done/plastikx/web/js/x86rt.mjs. The guest x87 runs with 24-bit precision control: add/sub/mul/div/sqrt results are rounded to float32 (F). Memory = low 128 MB of the guest (re/snap2flat.py).
 const MEM=0x30100000; export const buf=new ArrayBuffer(MEM), m8=new Uint8Array(buf), dv=new DataView(buf);
-export const rd8=a=>m8[a],rd16=a=>dv.getUint16(a,true),rd32=a=>dv.getInt32(a,true),wr8=(a,v)=>{m8[a]=v;},wr16=(a,v)=>{dv.setUint16(a,v,true)},wr32=(a,v)=>{dv.setInt32(a,v,true)};
-export const rdf32=a=>dv.getFloat32(a,true),rdf64=a=>dv.getFloat64(a,true),wrf32=(a,v)=>{dv.setFloat32(a,C.cw&0xc00?f32rc(v):v,true)},wrf64=(a,v)=>{dv.setFloat64(a,v,true)};
+export const rd8=a=>m8[a],rd16=a=>dv.getUint16(a,true),rd32=a=>dv.getInt32(a,true),wr8=(a,v)=>{m8[a]=v;if(WL.on)L(a,1);},wr16=(a,v)=>{dv.setUint16(a,v,true);if(WL.on)L(a,2);},wr32=(a,v)=>{dv.setInt32(a,v,true);if(WL.on)L(a,4);};
+export const rdf32=a=>dv.getFloat32(a,true),rdf64=a=>dv.getFloat64(a,true),wrf32=(a,v)=>{dv.setFloat32(a,C.cw&0xc00?f32rc(v):v,true);if(WL.on)L(a,4);},wrf64=(a,v)=>{dv.setFloat64(a,v,true);if(WL.on)L(a,8);};
 export const f=new Float64Array(16), S={sp:8,fsw:0,pos:()=>0,present:()=>{},blk:()=>{}};
 export const fpush=v=>{f[--S.sp]=v;}, fxch=i=>{const t=f[S.sp];f[S.sp]=f[S.sp+i];f[S.sp+i]=t;}, sx16=v=>v<<16>>16;
 export const C={cw:0};
+// write log (debug): WL.on -> L(a,n) records, per byte address in WL.lo..WL.hi, the changes of value (consecutive duplicates dropped) in WL.h (Map addr -> [values])
+export const WL={on:false,lo:0x100000,hi:0x30000000,h:new Map()};
+const L=(a,n)=>{if(a<WL.lo||a>=WL.hi)return;for(let i=0;i<n;i++){const k=a+i,v=m8[k];let l=WL.h.get(k);if(!l)WL.h.set(k,[v]);else if(l[l.length-1]!==v)l.push(v);}};
 // fstp m32 honours the x87 rounding control (RC bits 10-11: 1 down, 2 up, 3 toward zero): directed rounding of the double to float32
 const _f=new Float32Array(1),_i=new Uint32Array(_f.buffer);
 const f32rc=v=>{_f[0]=v;const r=_f[0];if(r!==r||r===v||!isFinite(r))return v;const rc=(C.cw>>10)&3;
@@ -40,12 +43,12 @@ export const n_fpatan=()=>{fxch(1);const x=f[S.sp],y=f[S.sp+1];f[S.sp+1]=datan2(
 export const n_pos=()=>S.pos(), n_present=()=>S.present();
 // hooks the driver fills in: out(port,val) VGA ports, n_poll() frame poll 0x1ca79, n_open/n_read file loader, present(buf), memset, ext(addr) = call into code that was not recompiled
 export const H={out(){},n_poll(){throw new Error('n_poll')},n_open(){throw new Error('n_open')},slurp(){throw new Error('slurp')},n_read(){},present(){},};
-export const out=(p,v)=>H.out(p,v),n_poll=()=>H.n_poll(),n_open=a=>H.n_open(a),slurp=a=>H.slurp(a),n_read=(h,d,n)=>H.n_read(h,d,n),present=(b,e)=>H.present(b,e),memset=(a,v,n)=>m8.fill(v,a,a+n),ext=a=>{throw new Error('call to non-recompiled code 0x'+a.toString(16));};
+export const out=(p,v)=>H.out(p,v),n_poll=()=>H.n_poll(),n_open=a=>H.n_open(a),slurp=a=>H.slurp(a),n_read=(h,d,n)=>H.n_read(h,d,n),present=(b,e)=>H.present(b,e),memset=(a,v,n)=>{m8.fill(v,a,a+n);if(WL.on)L(a,n);},ext=a=>{throw new Error('call to non-recompiled code 0x'+a.toString(16));};
 
-export const wrf64i=(a,v)=>{let r=rnd(v);const lo=((r%4294967296)+4294967296)%4294967296;dv.setUint32(a,lo,true);dv.setInt32(a+4,Math.floor(r/4294967296),true);};   // fistp qword, round to nearest even
+export const wrf64i=(a,v)=>{let r=rnd(v);const lo=((r%4294967296)+4294967296)%4294967296;dv.setUint32(a,lo,true);dv.setInt32(a+4,Math.floor(r/4294967296),true);if(WL.on)L(a,8);};   // fistp qword, round to nearest even
 // libc/engine natives for the second scene (29a81): bump allocator (free is a no-op), memcpy, port input, indirect calls (unused)
 let brk=0x6000000; export const MS={q:null,i:0};   // MS.q = [[size,addr]...]: replay the guest's own malloc results (guest-heap-layout-dependent reads past a buffer then see the same bytes as the original)
-export const malloc=n=>{if(MS.q){let j=MS.i;while(j<MS.q.length&&MS.q[j][0]!==(n>>>0))j++;if(j<MS.q.length){MS.i=j+1;const a=MS.q[j][1];if(MS.q[j][2]){wr32(a-4,MS.q[j][2]);if(MS.q[j][3])wr32(a-4+(MS.q[j][2]&~1),MS.q[j][3]);}if(MS.q[j][4]){const t=atob(MS.q[j][4]);m8.fill(0,a,a+n);for(let i=0;i<t.length;i++)m8[a+i]=t.charCodeAt(i);}return a;}}const p=brk;brk+=((n+15)&~15)+64;return p;}, memcpy=(d,s,n)=>{m8.copyWithin(d,s,s+n);return d;}, inp=p=>H.inp?H.inp(p):0, ind=a=>H.ind(a);
+export const malloc=n=>{if(MS.q){let j=MS.i;while(j<MS.q.length&&MS.q[j][0]!==(n>>>0))j++;if(j<MS.q.length){MS.i=j+1;const a=MS.q[j][1];if(MS.q[j][2]){wr32(a-4,MS.q[j][2]);if(MS.q[j][3])wr32(a-4+(MS.q[j][2]&~1),MS.q[j][3]);}if(MS.q[j][4]){const t=atob(MS.q[j][4]);m8.fill(0,a,a+n);for(let i=0;i<t.length;i++)m8[a+i]=t.charCodeAt(i);if(WL.on)L(a,n);}return a;}}const p=brk;brk+=((n+15)&~15)+64;return p;}, memcpy=(d,s,n)=>{m8.copyWithin(d,s,s+n);if(WL.on)L(d,n);return d;}, inp=p=>H.inp?H.inp(p):0, ind=a=>H.ind(a);
 // transcendental natives (the guest ran under QEMU/Unicorn: its x87 sin/exp are the host libm's double functions)
 import {sin as dsin,cos as dcos,atan2 as datan2,pow2 as dpow2,log as dlog} from './libm.mjs';
 export const cos=x=>dcos(x);
@@ -70,5 +73,5 @@ export const AR={p:0x10000000}; export const aalloc=n=>{const a=AR.p;AR.p+=(n+0x
 export const DSL={v:0x3fffffff};
 export const fpatan=()=>{const x=f[S.sp],y=f[S.sp+1];f[S.sp+1]=datan2(y,x);S.sp++;};
 export const rdf80=a=>{const lo=dv.getUint32(a,true),hi=dv.getUint32(a+4,true),se=dv.getUint16(a+8,true),e=se&0x7fff;if(e===0&&hi===0&&lo===0)return se&0x8000?-0:0;if(e===0x7fff)return(hi*4294967296+lo)%2**63===0?(se&0x8000?-Infinity:Infinity):NaN;const v=(hi*4294967296+lo)*Math.pow(2,e-16383-63);return se&0x8000?-v:v;};
-export const wrf80=(a,v)=>{let s=v<0||Object.is(v,-0)?0x8000:0;v=Math.abs(v);let e=0,m=0n;if(v===Infinity){e=0x7fff;m=1n<<63n;}else if(v!==v){e=0x7fff;m=3n<<62n;}else if(v!==0){let ex=Math.floor(Math.log2(v));if(Math.pow(2,ex)>v)ex--;if(Math.pow(2,ex+1)<=v)ex++;e=ex+16383;m=BigInt(v/Math.pow(2,ex)*Math.pow(2,52))<<11n;}dv.setUint32(a,Number(m&0xffffffffn),true);dv.setUint32(a+4,Number(m>>32n),true);dv.setUint16(a+8,e|s,true);};
+export const wrf80=(a,v)=>{let s=v<0||Object.is(v,-0)?0x8000:0;v=Math.abs(v);let e=0,m=0n;if(v===Infinity){e=0x7fff;m=1n<<63n;}else if(v!==v){e=0x7fff;m=3n<<62n;}else if(v!==0){let ex=Math.floor(Math.log2(v));if(Math.pow(2,ex)>v)ex--;if(Math.pow(2,ex+1)<=v)ex++;e=ex+16383;m=BigInt(v/Math.pow(2,ex)*Math.pow(2,52))<<11n;}dv.setUint32(a,Number(m&0xffffffffn),true);dv.setUint32(a+4,Number(m>>32n),true);dv.setUint16(a+8,e|s,true);if(WL.on)L(a,10);};
 export const pow2=dpow2, log=dlog;
