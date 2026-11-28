@@ -12,10 +12,11 @@ The golden (`re/gold3.py`) is **flip-locked, not real timing**: the 70 Hz MIDAS 
 |---|---|
 | 3 .. 1586 | **exact** (0 differing bytes) |
 | 1, 2 | differ (~100 k bytes): emulator artefact (uninitialised stack read) |
-| 1587 .. 5551 | 2429 of the 3965 frames are exact (4013 of the 5551 compared in total); the rest differ by a few isolated pixels (+-1, 1-15 bytes) from 1587 on, and by larger blocks around 1931-2529 and later. Cause **not** found |
+| 1587 .. 1932 | **exact** |
+| 1933 .. 5551 | 3096 of the 3619 frames are exact (5029 of the 5551 compared in total); the rest differ by a few isolated pixels (+-1, 1-11 bytes) in 1938-2153 and later, and by larger blocks (up to ~18 k bytes) from frame 3796 on. Cause **not** found |
 | 5552 .. 5817 | no golden (the flip-locked emulator hangs at frame 5552, where the tick table has 0 ticks); the recompile runs to the end of the demo (5817 frames, then the exit path) |
 
-So the demo is NOT reproduced exactly as a whole; the first 1587 of 5818 frames are, 72 % of the compared frames are, and the rest runs and looks right but differs from the golden (mostly by a handful of pixels, in some stretches by more).
+So the demo is NOT reproduced exactly as a whole; frames 3 to 1932 of 5818 are, 91 % of the compared frames are, and the rest runs and looks right but differs from the golden (mostly by a handful of pixels, in some stretches by more).
 
 - **Root cause of the 1469/1511/1585 divergence (fixed)**: from frame 1290 the guest sets the x87 control word to 0xb3f (64-bit mantissa, round up). The ISR time ring (`counter*100/70`) and the `fcomp` of extended ST0 against a stored double in `f_1d670` decide which script entries run in a frame; they need the extended, directed-rounded value. `x86rt.mjs` now models each x87 register as a double-double (hi+lo), rounded to the 64-bit grid by RC for add/mul/div, with stores rounded by RC.
 

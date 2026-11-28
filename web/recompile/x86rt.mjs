@@ -48,7 +48,7 @@ const xadd=(i,ah,al,bh,bl)=>{const s=ah+bh,bb=s-ah;put(i,s,(((ah-(s-bb))+(bh-bb)
 const xmul=(i,ah,al,bh,bl)=>{const p=ah*bh;let c=134217729*ah;const a1=c-(c-ah),a2=ah-a1;c=134217729*bh;const b1=c-(c-bh),b2=bh-b1;put(i,p,((((a1*b1-p)+a1*b2+a2*b1)+a2*b2)+ah*bl)+al*bh);};
 const xdiv=(i,ah,al,bh,bl)=>{const q=ah/bh,p=q*bh;let c=134217729*q;const q1=c-(c-q),q2=q-q1;c=134217729*bh;const b1=c-(c-bh),b2=bh-b1;const ep=((q1*b1-p)+q1*b2+q2*b1)+q2*b2;put(i,q,((((ah-p)-ep)+al)-q*bl)/bh);};
 // ST0 as a stand-in double on the correct side of the extended value (integer/float32/double rounding points are doubles, so rounding the stand-in rounds the extended value)
-const sv=v=>{const a=S.sp;if(v===f[a]&&v===gh[a]&&g[a]!==0)return nx(v,(g[a]>0)===(v>0));return v;};
+const sv=v=>{const a=S.sp;if(v===f[a]&&v===gh[a]&&g[a]!==0)return nx(v,g[a]>0);return v;};
 const mulr=(a,b)=>{const p=a*b,r=F(p);if(F(a)===a&&F(b)===b||!tie(p))return r;
  let c=134217729*a,ah=c-(c-a),al=a-ah;c=134217729*b;const bh=c-(c-b),bl=b-bh;const e=((ah*bh-p)+ah*bl+al*bh)+al*bl;
  return e===0?r:nudge(p,(e>0)===(p>0));};
@@ -61,6 +61,9 @@ const addr=(a,b)=>{const p=a+b,r=F(p);if(F(a)===a&&F(b)===b||!tie(p))return r;
 // i = destination slot; x = (xh,xl), y = (yh,yl)
 const OPS=[xadd,xmul,xdiv];
 const bin=(k,i,xh,xl,yh,yl)=>OPS[k](i,xh,xl,yh,yl);
+// fsqrt: sqrt of the double-double st0 (residual correction), rounded like the other ops; PC=24 keeps the float32 model
+export const fsqrt=()=>{const a=S.sp,h=f[a],l=L1(a);if(!P53){f[a]=F(Math.sqrt(h));return;}const s=Math.sqrt(h);if(!(h>0)||!isFinite(h)||s===0){f[a]=s;gh[a]=NaN;return;}
+ const p=s*s;let c=134217729*s;const s1=c-(c-s),s2=s-s1;const pe=((s1*s1-p)+2*s1*s2)+s2*s2;put(a,s,((h-p)-pe+l)/(2*s));};
 export const fp_add=v=>{const a=S.sp;if(P53)xadd(a,f[a],L1(a),v,0);else f[a]=addr(f[a],v);},fp_mul=v=>{const a=S.sp;if(P53)xmul(a,f[a],L1(a),v,0);else f[a]=mulr(f[a],v);},
  fp_sub=v=>{const a=S.sp;if(P53)xadd(a,f[a],L1(a),-v,0);else f[a]=addr(f[a],-v);},fp_subr=v=>{const a=S.sp;if(P53)xadd(a,v,0,-f[a],-L1(a));else f[a]=addr(v,-f[a]);},
  fp_div=v=>{const a=S.sp;if(P53)xdiv(a,f[a],L1(a),v,0);else f[a]=divr(f[a],v);},fp_div_raw=v=>{f[S.sp]=f[S.sp]/v;},fp_divr=v=>{const a=S.sp;if(P53)xdiv(a,v,0,f[a],L1(a));else f[a]=divr(v,f[a]);};

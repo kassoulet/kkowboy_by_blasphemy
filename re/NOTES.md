@@ -109,3 +109,11 @@ State of `rc/run.mjs`: frames 3-1289 exact, 1 and 2 an emulator artefact (Sessio
 - Remaining: isolated +-1 pixels from 1587 (e.g. 1587 y=7 x=234 JS [142 101 159] vs gold [142 102 160]) and blocks at 1931-2529. Not libm tables (Session 10), not the double-double model. Candidates: fsin/fcos/fprem/f2xm1 extended results, float32 store ties, uninitialised data. Needs a Unicorn trace of a small-diff frame.
 - Tools: `WW=lo,hi,out` write log in run.mjs (keep ranges narrow, stack ranges give GBs), Unicorn watch via gold3-based scripts. After any x87 change regenerate checkpoints (mkck.mjs SHADOW build, then mkweb.sh); old ones are invalid. `run.mjs` past 5551 hangs (0 ticks).
 - Not done: speed (f_30f30), real-time playback, audio sync.
+
+## Session 13: fsqrt and negative extended values
+- Frame 1587: `f_44180` (matrix inverse, diag(1/|col|)) uses fsqrt; the double sqrt differs from the 64-bit-mantissa result of QEMU, and the fsstp-to-float32 under RC up/truncate shows it. Fix: `R.fsqrt` in x86rt.mjs (double-double sqrt with residual correction through `put`), emitted by x86js.py. Frames 1587..1932 exact (4013 -> 4955 exact).
+- Frame 1933: `f_2ec90` computes the blit position as `frndint(int + t*K)` then `fistp`; the sum is -1435-2^-51 in extended. The stand-in `sv()` used `nx(v,(g>0)===(v>0))`, which is inverted for negative values (nx takes a numeric direction): fixed to `nx(v,g>0)`. 4955 -> 5029 exact.
+- Tried `rint=rnd(sv(v))`: more exact frames at first sight but regresses frame 1931 (4 k bytes), reverted. `frndint` still works on the double stand-in only.
+- Remaining: 1-11 byte diffs in 1938-2153 and later, large blocks from 3796 (sprite/colour blocks, maybe the same family as 1933: another fist/frndint/sv path). Next: Unicorn trace with `re/fp3.py` (env FPK frame, FPA/FPL2 code hooks, FPW write watch) against a JS probe (EXTRAP in gen.sh, `FPL(n)` hook in run.mjs).
+- Checkpoints and `web/recompile` regenerated (x87 behaviour changed).
+- Not done: speed (f_30f30), real-time playback, audio sync.

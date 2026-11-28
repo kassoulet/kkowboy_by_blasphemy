@@ -216,6 +216,7 @@ def gen(a):
     raise Exception('unhandled %s %s @%x'%(m,o,a))
 def fpu(a,b,m,o):
     r=fpu_(a,b,m,o)
+    r=r.replace('f[sp]=Math.sqrt(f[sp]);','R.fsqrt();')
     if FP24: r=r.replace('Math.sqrt(f[sp])','Math.fround(Math.sqrt(f[sp]))')
     return re.sub(r'(?<![A-Za-z_.])sp(?![A-Za-z_])','S.sp',r).replace('eax=(eax&~0xffff)|fsw;','eax=(eax&~0xffff)|S.fsw;')
 def fpu_(a,b,m,o):
