@@ -13,6 +13,7 @@ NOROUND={int(x,16) for x in filter(None,os.environ.get('NOROUND','').split(','))
 FP24=os.environ.get('FP24')   # guest x87 runs with 24-bit precision control: sqrt rounds to float32 too (add/mul/... are rounded in x86rt)
 RNG=[tuple(int(y,16) for y in x.split('-')) for x in os.environ.get('RANGE','0-ffffffff').split(',')]; EXTS=set()
 def inrng(t): return any(a<=t<b for a,b in RNG)
+SHADOW=os.environ.get('SHADOW')   # call sites keep a shadow stack of return pcs (R.SH.s/R.SH.n): used by tools/mkck.mjs to record the resume chain of a checkpoint
 PATCH={int(kv.split('=',1)[0],16):kv.split('=',1)[1] for kv in filter(None,os.environ.get('PATCHES','').split('@@'))}
 def isext(t): return t in NATIVE or not inrng(t)
 R32=['eax','ecx','edx','ebx','esp','ebp','esi','edi']
@@ -207,9 +208,10 @@ def gen(a):
     if m=='jmp': return 'pc=%s;continue;'%hex(num(ops[0].split()[0]))
     if m.startswith('j') and m[1:] in COND: return 'if(%s){pc=%s;continue;}'%(COND[m[1:]],hex(num(ops[0].split()[0])))
     if m=='call' and not re.match(r'^(0x)?[0-9a-f]+$',ops[0].split()[0]):   # indirect: dispatch through the table of generated functions
+        if SHADOW: return 'r_=%s;esp=(esp-4)|0;R.SH.s[R.SH.n++]=0x%x;R.ind(r_);R.SH.n--;'%(get(opnd(ops[0])),n)
         return 'r_=%s;esp=(esp-4)|0;R.ind(r_);'%get(opnd(ops[0]))
     if m=='call':
-        t=num(ops[0].split()[0]); return ('R.S.rpc=0x%x;R.S.rfn=@E@;'%n if 'PRESENT' in NATIVE[t] else '')+NATIVE[t] if t in NATIVE else 'esp=(esp-4)|0;f_%x();'%t
+        t=num(ops[0].split()[0]); return ('R.S.rpc=0x%x;R.S.rfn=@E@;'%n if 'PRESENT' in NATIVE[t] else '')+NATIVE[t] if t in NATIVE else ('esp=(esp-4)|0;R.SH.s[R.SH.n++]=0x%x;f_%x();R.SH.n--;'%(n,t) if SHADOW else 'esp=(esp-4)|0;f_%x();'%t)
     if m=='ret': k=num(ops[0]) if ops else 0; return 'esp=(esp+%d)|0;return;'%(4+k)
     raise Exception('unhandled %s %s @%x'%(m,o,a))
 def fpu(a,b,m,o):

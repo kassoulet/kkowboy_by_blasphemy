@@ -75,3 +75,5 @@ export const fpatan=()=>{const x=f[S.sp],y=f[S.sp+1];f[S.sp+1]=datan2(y,x);S.sp+
 export const rdf80=a=>{const lo=dv.getUint32(a,true),hi=dv.getUint32(a+4,true),se=dv.getUint16(a+8,true),e=se&0x7fff;if(e===0&&hi===0&&lo===0)return se&0x8000?-0:0;if(e===0x7fff)return(hi*4294967296+lo)%2**63===0?(se&0x8000?-Infinity:Infinity):NaN;const v=(hi*4294967296+lo)*Math.pow(2,e-16383-63);return se&0x8000?-v:v;};
 export const wrf80=(a,v)=>{let s=v<0||Object.is(v,-0)?0x8000:0;v=Math.abs(v);let e=0,m=0n;if(v===Infinity){e=0x7fff;m=1n<<63n;}else if(v!==v){e=0x7fff;m=3n<<62n;}else if(v!==0){let ex=Math.floor(Math.log2(v));if(Math.pow(2,ex)>v)ex--;if(Math.pow(2,ex+1)<=v)ex++;e=ex+16383;m=BigInt(v/Math.pow(2,ex)*Math.pow(2,52))<<11n;}dv.setUint32(a,Number(m&0xffffffffn),true);dv.setUint32(a+4,Number(m>>32n),true);dv.setUint16(a+8,e|s,true);if(WL.on)L(a,10);};
 export const pow2=dpow2, log=dlog;
+export const SH={s:[],n:0};   // shadow call stack (only used by the SHADOW build)
+export const getBrk=()=>brk, setBrk=v=>{brk=v;};

@@ -13,3 +13,4 @@ re/rc/code.dis
 re/rc/code.fix
 re/rc/js/kk.gen.mjs
 re/rc/e2
+re/rc/js/kk.shadow.mjs
