@@ -102,3 +102,10 @@ State of `rc/run.mjs`: frames 3-1289 exact, 1 and 2 an emulator artefact (Sessio
 - `chk.mjs DIR GOLD K0 NF` tests the production path: from ck 1100, 300 frames, 300 exact; from 1400, 200 frames, only 1469/1511/1585+ differ.
 - Native patch of the bilinear loop (0x3098c) and a progress line (`PROG=1`) in `run.mjs`. Remaining hotspot: f_30f30 (x87 particle loop).
 - Demo end: frame 5817 is the last (then `ind to non-function 0x1daf0`, the exit path).
+
+## Session 12: extended-precision x87 (1469/1511/1585 fixed)
+- Cause: the guest runs scene 2 with CW 0xb3f (PC=3, RC=up) and 0x1f3f around frndint. QEMU (Unicorn) rounds every op to the 64-bit mantissa by RC and keeps the extended value in ST0. The ISR ring (ds:0x10bd78, stride 12, written by f_1d560 from f_1de70) and the frame start f_1d670 (`fst [esp]; fcomp [esi+4]; jb exit`) compare extended ST0 with a stored double, so a 1-ulp difference in the quotient changed which script entry (palette object 0x782ae8, setup f_2faf0) ran in which frame. The 146-byte memory diff at 1468 was this (plus dead stack garbage).
+- Fix 1 (65428ac): directed rounding + one-shot low part for ST0. Fix 2: full double-double model (`g`/`gh` low parts, `put` rounds to the 64-bit grid, `xadd/xmul/xdiv`, `sv` stand-in for stores/fist, `fld80/wrf80`, `fpushst/fstpst/fchs/fabs` emitted by x86js.py). Full run to 5551: fix 1 3392 exact, fix 2 4013 exact. Frames 3..1586 exact.
+- Remaining: isolated +-1 pixels from 1587 (e.g. 1587 y=7 x=234 JS [142 101 159] vs gold [142 102 160]) and blocks at 1931-2529. Not libm tables (Session 10), not the double-double model. Candidates: fsin/fcos/fprem/f2xm1 extended results, float32 store ties, uninitialised data. Needs a Unicorn trace of a small-diff frame.
+- Tools: `WW=lo,hi,out` write log in run.mjs (keep ranges narrow, stack ranges give GBs), Unicorn watch via gold3-based scripts. After any x87 change regenerate checkpoints (mkck.mjs SHADOW build, then mkweb.sh); old ones are invalid. `run.mjs` past 5551 hangs (0 ticks).
+- Not done: speed (f_30f30), real-time playback, audio sync.

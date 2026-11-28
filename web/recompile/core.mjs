@@ -12,7 +12,7 @@ export function createCore(R, G, ticks) {
   let spin = 0;
   let debt = 0;   // a frame whose table count is 0 (frame 5552) would wait forever: after 1000 spins one ISR is borrowed from the next frame
   R.H.tick = () => { if (inj) { if (++spin === 1000) { isr(); debt++; } if (spin > 2e6) throw new Error('spin in the frame wait loop 0x1d450 at frame ' + K); return; } spin = 0; inj = true; let nt = ticks[K] - ticks[K - 1]; const p = Math.min(nt, debt); nt -= p; debt -= p; for (let i = 0; i < nt; i++) isr(); };   // the ticks that arrive while frame K renders
-  R.H.frame = () => { if (first) { first = false; return; } if (onFrame) onFrame(K); K++; inj = false; if (suspend) throw SUSP; };
+  R.H.frame = () => { R.gh.fill(NaN); if (first) { first = false; return; } if (onFrame) onFrame(K); K++; inj = false; if (suspend) throw SUSP; };
   const core = {
     get k() { return K; }, get idx() { return idx; },
     setHook(f) { onFrame = f; }, setSuspend(b) { suspend = b; },
@@ -26,7 +26,7 @@ export function createCore(R, G, ticks) {
     },
     // JS-side state that is not in guest memory (x87 stack + control word, allocator, DOS clock)
     getState() { return { k: K, regs: G.getRegs(), f: Array.from(R.f), sp: R.S.sp, fsw: R.S.fsw, cw: R.C.cw, ar: R.AR.p, dsl: R.DSL.v, brk: R.getBrk(), kclk: globalThis.KCLK || 0 }; },
-    setState(s) { G.setRegs(s.regs); R.f.set(s.f); R.S.sp = s.sp; R.S.fsw = s.fsw; R.setcw(s.cw); R.AR.p = s.ar; R.DSL.v = s.dsl; R.setBrk(s.brk); globalThis.KCLK = s.kclk; K = s.k + 1; first = true; inj = false; debt = 0; },
+    setState(s) { R.gh.fill(NaN); G.setRegs(s.regs); R.f.set(s.f); R.S.sp = s.sp; R.S.fsw = s.fsw; R.setcw(s.cw); R.AR.p = s.ar; R.DSL.v = s.dsl; R.setBrk(s.brk); globalThis.KCLK = s.kclk; K = s.k + 1; first = true; inj = false; debt = 0; },
     // back to the snapshot memory, then apply a checkpoint (raw = inflated ck_<k>.bin: u32 n, n page indexes, n pages of 4 KiB) and its JS-side state
     restore(st, raw) {
       const m = R.m8, LIM = 0x6000000; m.fill(0, 0, LIM); if (R.getBrk() > LIM) m.fill(0, LIM, R.getBrk()); if (R.AR.p > 0x10000000) m.fill(0, 0x10000000, R.AR.p);

@@ -1,9 +1,14 @@
 // Runtime for the statically recompiled original code (sqr338.gen.mjs): flat memory + x87 stack. Adapted from ../_done/plastikx/web/js/x86rt.mjs. The guest x87 runs with 24-bit precision control: add/sub/mul/div/sqrt results are rounded to float32 (F). Memory = low 128 MB of the guest (re/snap2flat.py).
 const MEM=0x30100000; export const buf=new ArrayBuffer(MEM), m8=new Uint8Array(buf), dv=new DataView(buf);
 export const rd8=a=>m8[a],rd16=a=>dv.getUint16(a,true),rd32=a=>dv.getInt32(a,true),wr8=(a,v)=>{m8[a]=v;if(WL.on)L(a,1);},wr16=(a,v)=>{dv.setUint16(a,v,true);if(WL.on)L(a,2);},wr32=(a,v)=>{dv.setInt32(a,v,true);if(WL.on)L(a,4);};
-export const rdf32=a=>dv.getFloat32(a,true),rdf64=a=>dv.getFloat64(a,true),wrf32=(a,v)=>{dv.setFloat32(a,C.cw&0xc00?f32rc(v):v,true);if(WL.on)L(a,4);},wrf64=(a,v)=>{if(v===XL.hi&&(C.cw&0xc00)){const l=XL.lo;if(l)v=rcn(v,Math.sign(l));}dv.setFloat64(a,v,true);if(WL.on)L(a,8);};
+export const rdf32=a=>dv.getFloat32(a,true),rdf64=a=>dv.getFloat64(a,true),wrf32=(a,v)=>{v=sv(v);dv.setFloat32(a,C.cw&0xc00?f32rc(v):v,true);if(WL.on)L(a,4);},wrf64=(a,v)=>{if(C.cw&0xc00){const a0=S.sp;if(v===f[a0]&&v===gh[a0]&&g[a0]!==0)v=rcn(v,Math.sign(g[a0]));}dv.setFloat64(a,v,true);if(WL.on)L(a,8);};
 export const f=new Float64Array(16), S={sp:8,fsw:0,pos:()=>0,present:()=>{},blk:()=>{}};
-export const fpush=v=>{if(v!==0)XL.hi=NaN;f[--S.sp]=v;}, fxch=i=>{const t=f[S.sp];f[S.sp]=f[S.sp+i];f[S.sp+i]=t;}, sx16=v=>v<<16>>16;
+// x87 extended-precision low parts: with PC=3 (64-bit mantissa, the demo's scene 2) every register holds f[i] + g[i] (g multiple of ulp/2048); g is valid only while gh[i]===f[i] (any plain write of another value invalidates it)
+export const g=new Float64Array(16), gh=new Float64Array(16).fill(NaN);
+const L1=i=>f[i]===gh[i]?g[i]:0;
+export const fpush=v=>{f[--S.sp]=v;gh[S.sp]=NaN;}, fxch=i=>{const a=S.sp,b=a+i,t=f[a],tg=g[a],th=gh[a];f[a]=f[b];g[a]=g[b];gh[a]=gh[b];f[b]=t;g[b]=tg;gh[b]=th;},
+ fpushst=i=>{const j=S.sp+i,h=f[j],l=L1(j);f[--S.sp]=h;g[S.sp]=l;gh[S.sp]=l?h:NaN;}, fstpst=i=>{const a=S.sp,l=L1(a),h=f[a];f[a+i]=h;g[a+i]=l;gh[a+i]=l?h:NaN;},
+ fchs=()=>{const a=S.sp;f[a]=-f[a];g[a]=-g[a];gh[a]=-gh[a];}, fabs=()=>{const a=S.sp;if(f[a]<0||Object.is(f[a],-0))fchs();}, sx16=v=>v<<16>>16;
 export const C={cw:0};
 // write log (debug): WL.on -> L(a,n) records, per byte address in WL.lo..WL.hi, the changes of value (consecutive duplicates dropped) in WL.h (Map addr -> [values])
 export const WL={on:false,lo:0x100000,hi:0x30000000,h:new Map()};
@@ -16,7 +21,7 @@ const f32rc=v=>{_f[0]=v;const r=_f[0];if(r!==r||r===v||!isFinite(r))return v;con
  _f[0]=r;if(r===0){_i[0]=wantUp?1:0x80000001;return _f[0];}
  _i[0]+=((r>0)===wantUp)?1:-1;return _f[0];};   // x87 control word: RC (bits 10-11) picks the rounding of fist/fistp/frndint, PC (8-9) 24-bit vs wider results (see setcw)
 const rnd=v=>{const rc=(C.cw>>10)&3;if(rc===1)return Math.floor(v);if(rc===2)return Math.ceil(v);if(rc===3)return Math.trunc(v);const r=Math.round(v);return (Math.abs(v-Math.trunc(v))===0.5&&(r&1))?r-1:r;};
-export const fist=v=>{if(!(Math.abs(v)<2147483648))return -2147483648;return rnd(v)|0;};
+export const fist=v=>{v=sv(v);if(!(Math.abs(v)<2147483648))return -2147483648;return rnd(v)|0;};
 export const rint=v=>rnd(v);
 const F=Math.fround;
 const _d=new Float64Array(1),_u=new Uint32Array(_d.buffer);
@@ -25,45 +30,57 @@ const _d=new Float64Array(1),_u=new Uint32Array(_d.buffer);
 const tie=p=>{_d[0]=p;return (_u[0]&0x1fffffff)===0x10000000;};
 const nudge=(p,up)=>{_d[0]=p;_u[0]+=up?1:-1;return F(_d[0]);};
 export let P53=false; export const setPC53=b=>{P53=b;}; export const setcw=v=>{C.cw=v&0xffff;if(!globalThis.KEEPPC)P53=((v>>8)&3)!==0;};   // PC=53 (CW 0x127f, the demo's real control word): results stay doubles, rounded to float32 only by the stores
-// PC=3 (64-bit mantissa) / RC!=0: QEMU rounds every op (and fstp m64) with the control word, and keeps the extended result in ST0. xr(p,d): p = nearest double of the op, d = exact-p
-// (error term). PC=3: result = p+d rounded to the 64-bit grid by RC, returned as its nearest double; the rest (lo, a multiple of ulp/2048) is remembered in XL so that a compare (fcomp ST0 vs a stored
-// double, the demo's 0x1d6af time test) and fstp m64 (rounding by RC) see the extended value. XL holds the last inexact extended result; cleared by any fld of a nonzero value and by compares (adding 0.0 keeps it).
-// PC=2 or other: directed rounding to 53 bits. ceil53(ceil64(x)) = ceil53(x).
-const _b=new BigInt64Array(_d.buffer); export const XL={hi:NaN,lo:0};
+// PC=3 (64-bit mantissa) with RC: QEMU rounds every op to the 64-bit mantissa by the control word's RC and keeps it in the register. put(i,h,l): the exact result h+l (double-double) is rounded to the
+// 64-bit grid (ulp/2048 of h) and stored in slot i as nearest double + low part (g). PC=2 or other: directed rounding to 53 bits. ceil53(ceil64(x)) = ceil53(x).
+const _b=new BigInt64Array(_d.buffer);
 const nx=(p,up)=>{_d[0]=p;_b[0]+=(up===(p>0))?1n:-1n;return _d[0];};
 const rcn=(p,s)=>{if(s===0||p!==p||!isFinite(p)||p===0)return p;const rc=(C.cw>>10)&3,pos=p>0;
  const up=rc===2?s>0:rc===3?(!pos&&s>0):false,dn=rc===1?s<0:rc===3?(pos&&s<0):false;
  return up?nx(p,true):dn?nx(p,false):p;};
-const xr=(p,d)=>{if(d===0||p!==p||!isFinite(p)||p===0)return p;
- if((C.cw&0x300)!==0x300)return(C.cw&0xc00)?rcn(p,Math.sign(d)):p;
- _d[0]=p;const g=2**(((_u[1]>>>20)&0x7ff)-1075-11),q=d/g,rc=(C.cw>>10)&3;
- const n=rc===2?Math.ceil(q):rc===1?Math.floor(q):rc===3?(p>0?Math.floor(q):Math.ceil(q)):(Math.abs(q%1)===0.5?2*Math.round(q/2):Math.round(q));
- const lo=n*g,h=p+lo;XL.hi=h;XL.lo=(p-h)+lo;return h;};
-const dmul=(a,b)=>{const p=a*b;if(!(C.cw&0xf00))return p;let c=134217729*a,ah=c-(c-a),al=a-ah;c=134217729*b;const bh=c-(c-b),bl=b-bh;return xr(p,((ah*bh-p)+ah*bl+al*bh)+al*bl);};
-const ddiv=(a,b)=>{const p=a/b;if(!(C.cw&0xf00))return p;let c=134217729*p,ph=c-(c-p),pl=p-ph;c=134217729*b;const bh=c-(c-b),bl=b-bh;const m=((ph*bh-p*b)+ph*bl+pl*bh)+pl*bl;return xr(p,((a-p*b)-m)/b);};
-const dadd=(a,b)=>{if(b===0&&a===XL.hi)return a;const p=a+b;if(!(C.cw&0xf00))return p;const bb=p-a;return xr(p,(a-(p-bb))+(b-bb));};
-const xcmp=a=>{if(a===XL.hi){const l=XL.lo;XL.hi=NaN;return l;}return 0;};   // low part of ST0 if it is the remembered extended result
-const mulr=(a,b)=>{if(P53)return dmul(a,b);const p=a*b,r=F(p);if(F(a)===a&&F(b)===b||!tie(p))return r;
+const put=(i,h,l)=>{if(l===0||h!==h||!isFinite(h)){f[i]=h;gh[i]=NaN;return;}
+ const s=h+l;l-=s-h;h=s;if(l===0||h===0||!isFinite(h)){f[i]=h;gh[i]=NaN;return;}
+ if((C.cw&0x300)!==0x300){f[i]=(C.cw&0xc00)?rcn(h,Math.sign(l)):h;gh[i]=NaN;return;}
+ _d[0]=h;const gg=2**(((_u[1]>>>20)&0x7ff)-1086),q=l/gg,rc=(C.cw>>10)&3;
+ const n=rc===2?Math.ceil(q):rc===1?Math.floor(q):rc===3?(h>0?Math.floor(q):Math.ceil(q)):(Math.abs(q%1)===0.5?2*Math.round(q/2):Math.round(q));
+ const lo=n*gg;if(lo===0){f[i]=h;gh[i]=NaN;return;}
+ const hh=h+lo;f[i]=hh;g[i]=(h-hh)+lo;gh[i]=hh;};
+const xadd=(i,ah,al,bh,bl)=>{const s=ah+bh,bb=s-ah;put(i,s,(((ah-(s-bb))+(bh-bb))+al)+bl);};
+const xmul=(i,ah,al,bh,bl)=>{const p=ah*bh;let c=134217729*ah;const a1=c-(c-ah),a2=ah-a1;c=134217729*bh;const b1=c-(c-bh),b2=bh-b1;put(i,p,((((a1*b1-p)+a1*b2+a2*b1)+a2*b2)+ah*bl)+al*bh);};
+const xdiv=(i,ah,al,bh,bl)=>{const q=ah/bh,p=q*bh;let c=134217729*q;const q1=c-(c-q),q2=q-q1;c=134217729*bh;const b1=c-(c-bh),b2=bh-b1;const ep=((q1*b1-p)+q1*b2+q2*b1)+q2*b2;put(i,q,((((ah-p)-ep)+al)-q*bl)/bh);};
+// ST0 as a stand-in double on the correct side of the extended value (integer/float32/double rounding points are doubles, so rounding the stand-in rounds the extended value)
+const sv=v=>{const a=S.sp;if(v===f[a]&&v===gh[a]&&g[a]!==0)return nx(v,(g[a]>0)===(v>0));return v;};
+const mulr=(a,b)=>{const p=a*b,r=F(p);if(F(a)===a&&F(b)===b||!tie(p))return r;
  let c=134217729*a,ah=c-(c-a),al=a-ah;c=134217729*b;const bh=c-(c-b),bl=b-bh;const e=((ah*bh-p)+ah*bl+al*bh)+al*bl;
  return e===0?r:nudge(p,(e>0)===(p>0));};
-const divr=(a,b)=>{if(P53)return ddiv(a,b);const p=a/b,r=F(p);if(F(a)===a&&F(b)===b||!tie(p))return r;
+const divr=(a,b)=>{const p=a/b,r=F(p);if(F(a)===a&&F(b)===b||!tie(p))return r;
  let c=134217729*p,ph=c-(c-p),pl=p-ph;c=134217729*b;const bh=c-(c-b),bl=b-bh;const m=((ph*bh-p*b)+ph*bl+pl*bh)+pl*bl;   // p*b = fl(p*b)+m exactly
  const e=(a-p*b)-m;return e===0?r:nudge(p,(e>0)===(b>0)===(p>0));};   // e = a-p*b: true quotient is above p when e has the sign of b
-const addr=(a,b)=>{if(P53)return dadd(a,b);const p=a+b,r=F(p);if(F(a)===a&&F(b)===b||!tie(p))return r;
+const addr=(a,b)=>{const p=a+b,r=F(p);if(F(a)===a&&F(b)===b||!tie(p))return r;
  const bb=p-a,e=(a-(p-bb))+(b-bb);return e===0?r:nudge(p,(e>0)===(p>0));};
 
-export const fp_add=v=>{f[S.sp]=addr(f[S.sp],v);},fp_mul=v=>{f[S.sp]=mulr(f[S.sp],v);},fp_sub=v=>{f[S.sp]=addr(f[S.sp],-v);},fp_subr=v=>{f[S.sp]=addr(v,-f[S.sp]);},fp_div=v=>{f[S.sp]=divr(f[S.sp],v);},fp_div_raw=v=>{f[S.sp]=f[S.sp]/v;},fp_divr=v=>{f[S.sp]=divr(v,f[S.sp]);};
-export const fp_add_st=i=>{f[S.sp]=addr(f[S.sp],f[S.sp+i]);},fp_mul_st=i=>{f[S.sp]=mulr(f[S.sp],f[S.sp+i]);},fp_sub_st=i=>{f[S.sp]=addr(f[S.sp],-f[S.sp+i]);},fp_subr_st=i=>{f[S.sp]=addr(f[S.sp+i],-f[S.sp]);},fp_div_st=i=>{f[S.sp]=divr(f[S.sp],f[S.sp+i]);},fp_divr_st=i=>{f[S.sp]=divr(f[S.sp+i],f[S.sp]);};
-export const fp_add_to=i=>{f[S.sp+i]=addr(f[S.sp+i],f[S.sp]);},fp_mul_to=i=>{f[S.sp+i]=mulr(f[S.sp+i],f[S.sp]);},fp_sub_to=i=>{f[S.sp+i]=addr(f[S.sp+i],-f[S.sp]);},fp_subr_to=i=>{f[S.sp+i]=addr(f[S.sp],-f[S.sp+i]);},fp_div_to=i=>{f[S.sp+i]=divr(f[S.sp+i],f[S.sp]);},fp_divr_to=i=>{f[S.sp+i]=divr(f[S.sp],f[S.sp+i]);};
-const cmp=(a,b)=>{if(a===b&&a===XL.hi){const l=xcmp(a);if(l){S.fsw=l>0?0:0x100;return;}}S.fsw=a!==a||b!==b?0x4500:a>b?0:a<b?0x100:0x4000;};
-export const fp_com=v=>cmp(f[S.sp],v), fp_com_st=i=>cmp(f[S.sp],f[S.sp+i]);
+// i = destination slot; x = (xh,xl), y = (yh,yl)
+const OPS=[xadd,xmul,xdiv];
+const bin=(k,i,xh,xl,yh,yl)=>OPS[k](i,xh,xl,yh,yl);
+export const fp_add=v=>{const a=S.sp;if(P53)xadd(a,f[a],L1(a),v,0);else f[a]=addr(f[a],v);},fp_mul=v=>{const a=S.sp;if(P53)xmul(a,f[a],L1(a),v,0);else f[a]=mulr(f[a],v);},
+ fp_sub=v=>{const a=S.sp;if(P53)xadd(a,f[a],L1(a),-v,0);else f[a]=addr(f[a],-v);},fp_subr=v=>{const a=S.sp;if(P53)xadd(a,v,0,-f[a],-L1(a));else f[a]=addr(v,-f[a]);},
+ fp_div=v=>{const a=S.sp;if(P53)xdiv(a,f[a],L1(a),v,0);else f[a]=divr(f[a],v);},fp_div_raw=v=>{f[S.sp]=f[S.sp]/v;},fp_divr=v=>{const a=S.sp;if(P53)xdiv(a,v,0,f[a],L1(a));else f[a]=divr(v,f[a]);};
+// st(0) = st(0) op st(i)
+export const fp_add_st=i=>{const a=S.sp,b=a+i;if(P53)xadd(a,f[a],L1(a),f[b],L1(b));else f[a]=addr(f[a],f[b]);},fp_mul_st=i=>{const a=S.sp,b=a+i;if(P53)xmul(a,f[a],L1(a),f[b],L1(b));else f[a]=mulr(f[a],f[b]);},
+ fp_sub_st=i=>{const a=S.sp,b=a+i;if(P53)xadd(a,f[a],L1(a),-f[b],-L1(b));else f[a]=addr(f[a],-f[b]);},fp_subr_st=i=>{const a=S.sp,b=a+i;if(P53)xadd(a,f[b],L1(b),-f[a],-L1(a));else f[a]=addr(f[b],-f[a]);},
+ fp_div_st=i=>{const a=S.sp,b=a+i;if(P53)xdiv(a,f[a],L1(a),f[b],L1(b));else f[a]=divr(f[a],f[b]);},fp_divr_st=i=>{const a=S.sp,b=a+i;if(P53)xdiv(a,f[b],L1(b),f[a],L1(a));else f[a]=divr(f[b],f[a]);};
+// st(i) = st(i) op st(0)
+export const fp_add_to=i=>{const a=S.sp,b=a+i;if(P53)xadd(b,f[b],L1(b),f[a],L1(a));else f[b]=addr(f[b],f[a]);},fp_mul_to=i=>{const a=S.sp,b=a+i;if(P53)xmul(b,f[b],L1(b),f[a],L1(a));else f[b]=mulr(f[b],f[a]);},
+ fp_sub_to=i=>{const a=S.sp,b=a+i;if(P53)xadd(b,f[b],L1(b),-f[a],-L1(a));else f[b]=addr(f[b],-f[a]);},fp_subr_to=i=>{const a=S.sp,b=a+i;if(P53)xadd(b,f[a],L1(a),-f[b],-L1(b));else f[b]=addr(f[a],-f[b]);},
+ fp_div_to=i=>{const a=S.sp,b=a+i;if(P53)xdiv(b,f[b],L1(b),f[a],L1(a));else f[b]=divr(f[b],f[a]);},fp_divr_to=i=>{const a=S.sp,b=a+i;if(P53)xdiv(b,f[a],L1(a),f[b],L1(b));else f[b]=divr(f[a],f[b]);};
+const cmp=(a,b,la,lb)=>{S.fsw=a!==a||b!==b?0x4500:a>b?0:a<b?0x100:la>lb?0:la<lb?0x100:0x4000;};
+export const fp_com=v=>cmp(f[S.sp],v,L1(S.sp),0), fp_com_st=i=>cmp(f[S.sp],f[S.sp+i],L1(S.sp),L1(S.sp+i));
 export const n_fpatan=()=>{fxch(1);const x=f[S.sp],y=f[S.sp+1];f[S.sp+1]=datan2(y,x);S.sp++;};
 export const n_pos=()=>S.pos(), n_present=()=>S.present();
 // hooks the driver fills in: out(port,val) VGA ports, n_poll() frame poll 0x1ca79, n_open/n_read file loader, present(buf), memset, ext(addr) = call into code that was not recompiled
 export const H={out(){},n_poll(){throw new Error('n_poll')},n_open(){throw new Error('n_open')},slurp(){throw new Error('slurp')},n_read(){},present(){},};
 export const out=(p,v)=>H.out(p,v),n_poll=()=>H.n_poll(),n_open=a=>H.n_open(a),slurp=a=>H.slurp(a),n_read=(h,d,n)=>H.n_read(h,d,n),present=(b,e)=>H.present(b,e),memset=(a,v,n)=>{m8.fill(v,a,a+n);if(WL.on)L(a,n);},ext=a=>{throw new Error('call to non-recompiled code 0x'+a.toString(16));};
 
-export const wrf64i=(a,v)=>{let r=rnd(v);const lo=((r%4294967296)+4294967296)%4294967296;dv.setUint32(a,lo,true);dv.setInt32(a+4,Math.floor(r/4294967296),true);if(WL.on)L(a,8);};   // fistp qword, round to nearest even
+export const wrf64i=(a,v)=>{let r=rnd(sv(v));const lo=((r%4294967296)+4294967296)%4294967296;dv.setUint32(a,lo,true);dv.setInt32(a+4,Math.floor(r/4294967296),true);if(WL.on)L(a,8);};   // fistp qword, round to nearest even
 // libc/engine natives for the second scene (29a81): bump allocator (free is a no-op), memcpy, port input, indirect calls (unused)
 let brk=0x6000000; export const MS={q:null,i:0};   // MS.q = [[size,addr]...]: replay the guest's own malloc results (guest-heap-layout-dependent reads past a buffer then see the same bytes as the original)
 export const malloc=n=>{if(MS.q){let j=MS.i;while(j<MS.q.length&&MS.q[j][0]!==(n>>>0))j++;if(j<MS.q.length){MS.i=j+1;const a=MS.q[j][1];if(MS.q[j][2]){wr32(a-4,MS.q[j][2]);if(MS.q[j][3])wr32(a-4+(MS.q[j][2]&~1),MS.q[j][3]);}if(MS.q[j][4]){const t=atob(MS.q[j][4]);m8.fill(0,a,a+n);for(let i=0;i<t.length;i++)m8[a+i]=t.charCodeAt(i);if(WL.on)L(a,n);}return a;}}const p=brk;brk+=((n+15)&~15)+64;return p;}, memcpy=(d,s,n)=>{m8.copyWithin(d,s,s+n);if(WL.on)L(d,n);return d;}, inp=p=>H.inp?H.inp(p):0, ind=a=>H.ind(a);
@@ -90,8 +107,16 @@ export const fprem=()=>{const a=f[S.sp],b=f[S.sp+1],q=Math.trunc(a/b);f[S.sp]=a%
 export const AR={p:0x10000000}; export const aalloc=n=>{const a=AR.p;AR.p+=(n+0xfff)&~0xfff;return a;};   // = emucore.aalloc
 export const DSL={v:0x3fffffff};
 export const fpatan=()=>{const x=f[S.sp],y=f[S.sp+1];f[S.sp+1]=datan2(y,x);S.sp++;};
+// fld/fstp tbyte: the 64-bit mantissa is split into a double and a low part (exact: hi*2^32 and lo are doubles, their sum is a two-sum)
+export const fld80=a=>{const lo=dv.getUint32(a,true),hi=dv.getUint32(a+4,true),se=dv.getUint16(a+8,true),e=se&0x7fff;
+ if(e===0&&hi===0&&lo===0){fpush(se&0x8000?-0:0);return;}
+ if(e===0x7fff){fpush((hi*4294967296+lo)%2**63===0?(se&0x8000?-Infinity:Infinity):NaN);return;}
+ const A=hi*4294967296,s=A+lo,bb=s-A,er=(A-(s-bb))+(lo-bb),sc=Math.pow(2,e-16383-63),neg=se&0x8000?-1:1,h=neg*s*sc,l=neg*er*sc;
+ f[--S.sp]=h;g[S.sp]=l;gh[S.sp]=l?h:NaN;};
 export const rdf80=a=>{const lo=dv.getUint32(a,true),hi=dv.getUint32(a+4,true),se=dv.getUint16(a+8,true),e=se&0x7fff;if(e===0&&hi===0&&lo===0)return se&0x8000?-0:0;if(e===0x7fff)return(hi*4294967296+lo)%2**63===0?(se&0x8000?-Infinity:Infinity):NaN;const v=(hi*4294967296+lo)*Math.pow(2,e-16383-63);return se&0x8000?-v:v;};
-export const wrf80=(a,v)=>{let s=v<0||Object.is(v,-0)?0x8000:0;v=Math.abs(v);let e=0,m=0n;if(v===Infinity){e=0x7fff;m=1n<<63n;}else if(v!==v){e=0x7fff;m=3n<<62n;}else if(v!==0){let ex=Math.floor(Math.log2(v));if(Math.pow(2,ex)>v)ex--;if(Math.pow(2,ex+1)<=v)ex++;e=ex+16383;m=BigInt(v/Math.pow(2,ex)*Math.pow(2,52))<<11n;}dv.setUint32(a,Number(m&0xffffffffn),true);dv.setUint32(a+4,Number(m>>32n),true);dv.setUint16(a+8,e|s,true);if(WL.on)L(a,10);};
+export const wrf80=(a,v)=>{const a0=S.sp,l=(v===f[a0]&&v===gh[a0])?g[a0]:0;let s=v<0||Object.is(v,-0)?0x8000:0;v=Math.abs(v);let e=0,m=0n;if(v===Infinity){e=0x7fff;m=1n<<63n;}else if(v!==v){e=0x7fff;m=3n<<62n;}else if(v!==0){let ex=Math.floor(Math.log2(v));if(Math.pow(2,ex)>v)ex--;if(Math.pow(2,ex+1)<=v)ex++;
+ m=BigInt(v*Math.pow(2,52-ex))<<11n;if(l){m+=BigInt(Math.round((s?-l:l)*Math.pow(2,63-ex)));if(m>=1n<<64n){m>>=1n;ex++;}else if(m<1n<<63n){m<<=1n;ex--;}}e=ex+16383;}
+ dv.setUint32(a,Number(m&0xffffffffn),true);dv.setUint32(a+4,Number(m>>32n),true);dv.setUint16(a+8,e|s,true);if(WL.on)L(a,10);};
 export const pow2=dpow2, log=dlog;
 export const SH={s:[],n:0};   // shadow call stack (only used by the SHADOW build)
 export const getBrk=()=>brk, setBrk=v=>{brk=v;};

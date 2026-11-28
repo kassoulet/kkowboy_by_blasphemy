@@ -243,7 +243,7 @@ def fpu_(a,b,m,o):
             if reg==4: return 'R.frstor();'
             if reg==3: return 'wrf64(%s,f[sp]);sp++;'%ad
         if o0==0xdb:
-            if reg==5: return 'fpush(R.rdf80(%s));'%ad
+            if reg==5: return 'R.fld80(%s);'%ad
             if reg==7: return 'R.wrf80(%s,f[sp]);sp++;'%ad
             if reg==0: return 'fpush(rd32(%s)|0);'%ad
             if reg in(2,3): return 'wr32(%s,fist(f[sp]));%s'%(ad,'sp++;' if reg==3 else '')
@@ -260,14 +260,14 @@ def fpu_(a,b,m,o):
         if reg==3 and i==1: return 'fp_com_st(1);sp+=2;'
         nm={0:'add',1:'mul',4:'subr',5:'sub',6:'divr',7:'div'}[reg]; return 'fp_%s_to(%d);sp++;'%(nm,i)
     if o0==0xd9:
-        if reg==0: return 'fpush(f[sp+%d]);'%i
+        if reg==0: return 'R.fpushst(%d);'%i
         if reg==1: return 'fxch(%d);'%i
-        t={(4,0):'f[sp]=-f[sp];',(4,1):'f[sp]=Math.abs(f[sp]);',(5,0):'fpush(1);',(5,1):'fpush(Math.log2(10));',(5,3):'fpush(Math.PI);',(5,4):'fpush(Math.log10(2));',(5,2):'fpush(Math.LOG2E);',(5,5):'fpush(Math.LN2);',(6,0):'f[sp]=R.pow2(f[sp])-1;',(6,3):'R.fpatan();',(6,1):'f[sp+1]=R.log(f[sp])/Math.log(2)*f[sp+1];sp++;',(7,0):'R.fprem();',(4,4):'R.fp_com(0);',(7,5):'f[sp]=f[sp]*Math.pow(2,Math.trunc(f[sp+1]));',(5,6):'fpush(0);',(7,2):'f[sp]=Math.sqrt(f[sp]);',(7,6):'f[sp]=R.sin(f[sp]);',(7,7):'f[sp]=R.cos(f[sp]);',(7,4):'f[sp]=R.rint(f[sp]);'}
+        t={(4,0):'R.fchs();',(4,1):'R.fabs();',(5,0):'fpush(1);',(5,1):'fpush(Math.log2(10));',(5,3):'fpush(Math.PI);',(5,4):'fpush(Math.log10(2));',(5,2):'fpush(Math.LOG2E);',(5,5):'fpush(Math.LN2);',(6,0):'f[sp]=R.pow2(f[sp])-1;',(6,3):'R.fpatan();',(6,1):'f[sp+1]=R.log(f[sp])/Math.log(2)*f[sp+1];sp++;',(7,0):'R.fprem();',(4,4):'R.fp_com(0);',(7,5):'f[sp]=f[sp]*Math.pow(2,Math.trunc(f[sp+1]));',(5,6):'fpush(0);',(7,2):'f[sp]=Math.sqrt(f[sp]);',(7,6):'f[sp]=R.sin(f[sp]);',(7,7):'f[sp]=R.cos(f[sp]);',(7,4):'f[sp]=R.rint(f[sp]);'}
         if (reg,i) in t: return t[(reg,i)]
         raise Exception('fpu d9 %x %x @%x'%(reg,i,a))
     if o0==0xdd:
-        if reg==3: return 'f[sp+%d]=f[sp];sp++;'%i
-        if reg==2: return 'f[sp+%d]=f[sp];'%i
+        if reg==3: return 'R.fstpst(%d);sp++;'%i
+        if reg==2: return 'R.fstpst(%d);'%i
     if o0==0xdb and b[1]==0xe3: return 'R.setcw(0x37f);sp=8;'
     if o0==0xdb and b[1]==0xe2: return ''
     if o0==0xdf and b[1]==0xe0: return 'eax=(eax&~0xffff)|fsw;'

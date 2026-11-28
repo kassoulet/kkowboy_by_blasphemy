@@ -34,7 +34,7 @@ R.H.ind = a => { const f = G.FN[a]; if (!f) throw new Error('ind to non-function
 R.H.tick = () => { if (inj) return; inj = true; const nt = ev[k][2] - ev[k - 1][2]; const tl = Math.min(TAIL, nt); for (let i = 0; i < nt - tl; i++) isr(); };   // the ticks that arrive while frame k renders; only read from frame k+1 on
 const TAIL = +(process.env.TAIL || 0);   // experiment: deliver the last TAIL ticks of a frame after its blit (ISR landing late in the render) instead of at its start
 const WIN = +(process.env.WIN || 0);   // WIN=n WLOUT=file: write log (R.WL, per byte address the value changes) of the frame window ending at callback n
-R.H.frame = () => { R.XL.hi = NaN;
+R.H.frame = () => { R.gh.fill(NaN);
   if (WIN && k === WIN) { const o = []; for (const [a, v] of R.WL.h) o.push([a, v]); fs.writeFileSync(process.env.WLOUT, JSON.stringify(o)); throw new Done(); }
   if (process.env.CNT) console.log('frame', k, 'counter', R.rd32(0x10c9a0), 'pos', R.rd32(0x10c998).toString(16));
   if (first) { first = false; return; }   // resume: the LFB is not part of the snapshot
