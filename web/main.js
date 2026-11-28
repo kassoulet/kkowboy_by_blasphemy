@@ -11,7 +11,7 @@ w.onmessage = e => { const m = e.data; if (m.ready) { ready = true; $('go').text
   got++; if (m.k >= pk - BEHIND && m.k <= pk + AHEAD + 5) cache.set(m.k, m.f); request(); };
 const request = force => { for (const k of cache.keys()) if (k < pk - BEHIND || k > pk + AHEAD + 5) cache.delete(k);
   let from = pk; while (from <= pk + AHEAD && cache.has(from)) from++; const msg = from + ',' + (pk + AHEAD); if (!force && msg === last) return; last = msg; w.postMessage({ from, to: pk + AHEAD }); };
-const draw = () => { const k = pk; if (k === shown || !cache.has(k)) return; const f = cache.get(k), im = img.data; for (let i = 0, o = 0; i < 512 * 256 * 3; i += 3, o += 4) { im[o] = f[i]; im[o + 1] = f[i + 1]; im[o + 2] = f[i + 2]; im[o + 3] = 255; } ctx.putImageData(img, 0, 0); shown = k; };
+const draw = () => { const k = pk; if (k === shown || !cache.has(k)) return; const f = cache.get(k), im = img.data; for (let i = 0, o = 0; i < 512 * 256 * 3; i += 3, o += 4) { im[o] = f[i + 2]; im[o + 1] = f[i + 1]; im[o + 2] = f[i]; im[o + 3] = 255; } ctx.putImageData(img, 0, 0); shown = k; };
 let playing = false, tBase = 0, wall0 = 0, cp = null, ac = null, buf = null, ended = false, seekAt = -1, started = false, muted = false;
 const now = () => performance.now() / 1000, cur = () => playing ? Math.min(DUR, tBase + (now() - wall0)) : tBase, fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 async function initAudio() {
