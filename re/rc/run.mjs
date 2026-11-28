@@ -19,6 +19,11 @@ import * as LM from './js/libm.mjs';
 if (process.env.EXC) LM.loadExc(JSON.parse(fs.readFileSync(process.env.EXC, 'utf8')));
 if (process.env.LMLOG) { LM.LOGM.m = new Map(); process.on('exit', () => fs.writeFileSync(process.env.LMLOG, JSON.stringify([...LM.LOGM.m]))); }
 class Done extends Error {}
+if (process.env.WW) {   // WW=lo,hi,out : log every write in [lo,hi) with frame, value and calling function chain (debug)
+  const [lo, hi, out] = process.env.WW.split(','); const wl = []; R.WL.on = true; R.WL.lo = +lo; R.WL.hi = +hi;
+  R.WL.w = (a, n) => { const st = new Error().stack.split('\n').slice(3, 8).map(l => (l.match(/f_[0-9a-f_]+/) || ['?'])[0]).join('<'); wl.push(a.toString(16) + ' ' + n + ' k' + k + ' ' + st); };
+  process.on('exit', () => fs.writeFileSync(out, wl.join('\n') + '\n'));
+}
 const PRB = process.env.PRB && JSON.parse(process.env.PRB), plog = {};   // PRB='{"f":[lo,hi],"out":"file"}': operand log at 2f99f/2f9b2 (needs gen.sh EXTRAP, see NOTES)
 globalThis.PR = (a, r, st) => { if (PRB && k >= PRB.f[0] && k <= PRB.f[1]) (plog[k] = plog[k] || []).push([a, r, st]); };
 process.on('exit', () => { if (PRB) fs.writeFileSync(PRB.out, JSON.stringify(plog)); });
@@ -29,7 +34,7 @@ R.H.ind = a => { const f = G.FN[a]; if (!f) throw new Error('ind to non-function
 R.H.tick = () => { if (inj) return; inj = true; const nt = ev[k][2] - ev[k - 1][2]; const tl = Math.min(TAIL, nt); for (let i = 0; i < nt - tl; i++) isr(); };   // the ticks that arrive while frame k renders; only read from frame k+1 on
 const TAIL = +(process.env.TAIL || 0);   // experiment: deliver the last TAIL ticks of a frame after its blit (ISR landing late in the render) instead of at its start
 const WIN = +(process.env.WIN || 0);   // WIN=n WLOUT=file: write log (R.WL, per byte address the value changes) of the frame window ending at callback n
-R.H.frame = () => {
+R.H.frame = () => { R.XL.hi = NaN;
   if (WIN && k === WIN) { const o = []; for (const [a, v] of R.WL.h) o.push([a, v]); fs.writeFileSync(process.env.WLOUT, JSON.stringify(o)); throw new Done(); }
   if (process.env.CNT) console.log('frame', k, 'counter', R.rd32(0x10c9a0), 'pos', R.rd32(0x10c998).toString(16));
   if (first) { first = false; return; }   // resume: the LFB is not part of the snapshot
