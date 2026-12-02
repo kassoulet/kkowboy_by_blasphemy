@@ -1,4 +1,4 @@
-# KKOWBOY (Blasphemy) - asm snippets worth reading
+# kkowboy (Blasphemy & Purple) - asm snippets worth reading
 
 All addresses are linear addresses of the unpacked image (`KKOWBOY.EXE` = PMODE/W 1.33 stub + Watcom C/C++32 flat model, image at 0x10000..0x10b000,
 unpacked by `re/unpack_clean.py`). Every listing below was cut from `objdump -D -b binary -mi386 -Mintel --start-address=... flat.bin` on the

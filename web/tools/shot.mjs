@@ -17,5 +17,5 @@ await ev("document.getElementById('go').click()"); await sleep(+(process.env.WAI
 console.log('after 3 s of play, tm =', await ev("document.getElementById('tm').textContent")); await ev("document.getElementById('pp').click()");
 const t1 = await ev("document.getElementById('tm').textContent"); await sleep(1500); console.log('paused, tm', t1, '->', await ev("document.getElementById('tm').textContent"));
 for (const t of times) { await ev(`window.seekTo(${t})`); await sleep(2500);
-  const data = await ev("document.getElementById('c').toDataURL('image/png')"); fs.writeFileSync(`${prefix}_${t}.png`, Buffer.from(data.split(',')[1], 'base64')); console.log('shot', t, await ev("document.getElementById('tm').textContent"), await ev("document.getElementById('rc')?.textContent")); }
+  const data = await ev("window.kkSrc.toDataURL('image/png')"); fs.writeFileSync(`${prefix}_${t}.png`, Buffer.from(data.split(',')[1], 'base64')); console.log('shot', t, await ev("document.getElementById('tm').textContent"), await ev("document.getElementById('rc')?.textContent")); }
 console.log(logs.slice(0, 30).join('\n')); ws.close(); chrome.kill(); process.exit(0);

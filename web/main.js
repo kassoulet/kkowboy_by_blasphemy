@@ -1,6 +1,19 @@
 // main.js - plays KKOWBOY.XM through libopenmpt (chiptune3) and draws the frames computed by recompile/worker.js (the static recompile of KKOWBOY.EXE).
 // Video time = ISR tick count of the flip-locked golden schedule / 70 Hz + OFF (fitted to libopenmpt's order/row times of the recorded MIDAS positions, see README).
-const $ = id => document.getElementById(id), cvs = $('c'), ctx = cvs.getContext('2d');
+const $ = id => document.getElementById(id), cvs = $('c'), dctx = cvs.getContext('2d');
+// sharp-bilinear upscale: frames go to an offscreen 512x256 canvas, are scaled by an integer factor with nearest neighbour (>= the display size),
+// then bilinear-filtered to the displayed size in device pixels: crisp square pixels, only the pixel edges are blended, no uneven pixel widths.
+const src = document.createElement('canvas'); src.width = 512; src.height = 256; const ctx = src.getContext('2d');
+const big = document.createElement('canvas'), bctx = big.getContext('2d'); window.kkSrc = src;
+function present() {
+  const dpr = window.devicePixelRatio || 1, w = Math.max(1, Math.round(cvs.clientWidth * dpr)), h = Math.max(1, Math.round(cvs.clientHeight * dpr));
+  if (cvs.width !== w || cvs.height !== h) { cvs.width = w; cvs.height = h; }
+  const k = Math.max(1, Math.ceil(Math.max(w / 512, h / 256)));
+  if (big.width !== 512 * k) { big.width = 512 * k; big.height = 256 * k; }
+  bctx.imageSmoothingEnabled = false; bctx.drawImage(src, 0, 0, big.width, big.height);
+  dctx.imageSmoothingEnabled = true; dctx.imageSmoothingQuality = 'high'; dctx.drawImage(big, 0, 0, w, h);
+}
+new ResizeObserver(present).observe(cvs); addEventListener('resize', present); document.addEventListener('fullscreenchange', present);
 const OFF = 1.6, DUR = 196.48, AHEAD = 75, BEHIND = 10;
 const TK = await (await fetch('recompile/ticks.json')).json(), N = 5817 /* last frame with a resume chain (recompile/chains.json) */, tf = k => TK.tick[k] / 70 + OFF;
 const frameAt = t => { let lo = 1, hi = N; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (tf(m) <= t) lo = m; else hi = m - 1; } return lo; };
@@ -11,7 +24,7 @@ w.onmessage = e => { const m = e.data; if (m.ready) { ready = true; $('go').text
   got++; if (m.k >= pk - BEHIND && m.k <= pk + AHEAD + 5) cache.set(m.k, m.f); request(); };
 const request = force => { for (const k of cache.keys()) if (k < pk - BEHIND || k > pk + AHEAD + 5) cache.delete(k);
   let from = pk; while (from <= pk + AHEAD && cache.has(from)) from++; const msg = from + ',' + (pk + AHEAD); if (!force && msg === last) return; last = msg; w.postMessage({ from, to: pk + AHEAD }); };
-const draw = () => { const k = pk; if (k === shown || !cache.has(k)) return; const f = cache.get(k), im = img.data; for (let i = 0, o = 0; i < 512 * 256 * 3; i += 3, o += 4) { im[o] = f[i + 2]; im[o + 1] = f[i + 1]; im[o + 2] = f[i]; im[o + 3] = 255; } ctx.putImageData(img, 0, 0); shown = k; };
+const draw = () => { const k = pk; if (k === shown || !cache.has(k)) return; const f = cache.get(k), im = img.data; for (let i = 0, o = 0; i < 512 * 256 * 3; i += 3, o += 4) { im[o] = f[i + 2]; im[o + 1] = f[i + 1]; im[o + 2] = f[i]; im[o + 3] = 255; } ctx.putImageData(img, 0, 0); present(); shown = k; };
 let playing = false, tBase = 0, wall0 = 0, cp = null, ac = null, buf = null, ended = false, seekAt = -1, started = false, muted = false;
 const now = () => performance.now() / 1000, cur = () => playing ? Math.min(DUR, tBase + (now() - wall0)) : tBase, fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 async function initAudio() {

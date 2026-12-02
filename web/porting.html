@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KKOWBOY - how it was ported</title>
+<title>kkowboy - how it was ported</title>
 <meta name="description" content="How KKOWBOY.EXE was unpacked, emulated under Unicorn, statically recompiled from x86 to JavaScript and made bit-exact, x87 included.">
 <link rel="stylesheet" href="site.css">
 </head><body>
-<nav class="site"><span class="brand">KKOWBOY</span><a href="index.html">Player</a><a href="about.html">The demo</a><a class="on" href="porting.html">How it was ported</a><a href="writeups/WRITEUP-effects.html">Effects write-up</a><a href="writeups/WRITEUP-asm.html">Asm write-up</a><a href="https://github.com/kassoulet/kkowboy_by_blasphemy">Source</a></nav>
+<nav class="site"><span class="brand">kkowboy</span><a href="index.html">Player</a><a href="about.html">The demo</a><a class="on" href="porting.html">How it was ported</a><a href="writeups/WRITEUP-effects.html">Effects write-up</a><a href="writeups/WRITEUP-asm.html">Asm write-up</a><a href="https://github.com/kassoulet/kkowboy_by_blasphemy">Source</a></nav>
 <main class="doc">
 <h1>How it was ported</h1>
 <p class="lead">No effect was rewritten by hand. The original machine code runs in the browser, translated to JavaScript, and every frame is checked byte for byte against the original running in an emulator.</p>

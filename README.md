@@ -1,4 +1,4 @@
-# KKOWBOY (Blasphemy) - reverse engineering / web port (work in progress)
+# kkowboy (Blasphemy & Purple) - reverse engineering / web port (work in progress)
 
 DOS demo `KKOWBOY.EXE` (PMODE/W, Watcom C++, x87, MIDAS XM player, 512x256 frames). The 512x256 window sits in a 640x480x24 VBE mode (mode 0x112, pitch 1920, window at x 64, y 112), displayed here with **square pixels (2:1, 512x256)**, an explicit exception to the 4:3 default for DOS demos. The LFB is B,G,R in memory (red mask at bit 16), so the player swaps channels when drawing. The originals (EXE, DAT, XM, ...) are untracked and untouched.
 

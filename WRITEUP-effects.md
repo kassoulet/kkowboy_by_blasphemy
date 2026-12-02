@@ -1,6 +1,6 @@
-# KKOWBOY (Purple & Blasphemy, 1998) - effects, framework, scenes
+# kkowboy (Purple & Blasphemy, 1998) - effects, framework, scenes
 
-*Final Kkowboy* by **Purple** and **Blasphemy** (effects code: slyde, vipa; music: mellow-d / tpolm; graphics: thorsten, byter, mads; DirectX code:
+*kkowboy* by **Purple** and **Blasphemy** (effects code: slyde, vipa; music: mellow-d / tpolm; graphics: thorsten, byter, mads; DirectX code:
 rbecue; from `INFOFILE.TXT`). A 505 KB DOS executable (PMODE/W + Watcom C++), a 1.6 MB data file `KKOWBOY.DAT` (57 files: 51 PNG, 6 3D Studio
 `.3DS`), a 978 KB XM module played by MIDAS 0.6.2. `KKOWBOYW.EXE` is the DirectX build of the same program (not examined). About 191 s.
 
