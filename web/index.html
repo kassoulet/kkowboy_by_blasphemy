@@ -1,23 +1,70 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KKOWBOY - web player</title>
+<title>KKOWBOY - Blasphemy &amp; Purple, JS port</title>
+<meta name="description" content="Final KKOWBOY (Blasphemy & Purple, 1998), a DOS demo statically recompiled from x86 to JavaScript and played in the browser, bit-exact against the emulated original.">
+<link rel="stylesheet" href="site.css">
 <style>
-:root{--bg:#0b0b10;--fg:#d8d8e0;--ac:#e8b84a}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh}
-h1{font-size:18px;margin:14px 0 2px;letter-spacing:2px}small{opacity:.7;text-align:center;margin:0 12px}
-#stage{position:relative;width:min(96vw,calc((100vh - 190px)*2));aspect-ratio:2/1;background:#000;border:1px solid #333;margin-top:8px}
+body{display:flex;flex-direction:column;align-items:center;min-height:100vh;font-size:14px;line-height:1.4}
+header.top{text-align:center;margin:10px 16px 0}
+h1{font-size:18px;margin:0 0 2px;letter-spacing:2px}header.top small{opacity:.7}
+#stage{position:relative;width:min(calc(100vw - 32px),calc((100vh - 230px)*2));aspect-ratio:2/1;background:#000;border:1px solid #333;margin-top:8px}
 #stage:fullscreen{width:100vw;height:100vh;aspect-ratio:auto;border:0;display:flex;align-items:center;justify-content:center}
 canvas{width:100%;height:100%;display:block}
 #stage:fullscreen canvas{width:min(100vw,100vh*2);height:min(100vh,100vw/2)}
-#go{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#000a;color:#fff;font-size:20px;cursor:pointer;text-align:center}
-#bar{display:flex;gap:8px;align-items:center;width:min(96vw,900px);margin:10px 0;flex-wrap:wrap}
-button{background:#1d1d28;color:var(--fg);border:1px solid #444;border-radius:4px;padding:6px 12px;cursor:pointer}button:hover{border-color:var(--ac)}
+#go{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#000a;color:#fff;font-size:20px;cursor:pointer;text-align:center;padding:12px}
+#bar{display:flex;gap:8px;align-items:center;width:min(calc(100vw - 32px),900px);margin:10px 0;flex-wrap:wrap}
+button{background:#1d1d28;color:var(--fg);border:1px solid #444;border-radius:4px;padding:6px 12px;cursor:pointer;font:inherit}button:hover,button:focus-visible{border-color:var(--ac);outline:none}
 input[type=range]{flex:1;min-width:120px;accent-color:var(--ac)}#tm{font-variant-numeric:tabular-nums;min-width:96px;text-align:right}
-p.k{max-width:900px;opacity:.75;text-align:center;margin:0 12px 8px}:root:fullscreen #bar{display:none}
+p.k{max-width:900px;opacity:.75;text-align:center;margin:0 16px 8px}:root:fullscreen #bar{display:none}
+.sec{font-size:15px;line-height:1.55}
 </style></head><body>
-<h1>KKOWBOY</h1><small>Blasphemy - web player: every frame is computed live in your browser by a static recompile of the original KKOWBOY.EXE (512x256 shown with square pixels), music by libopenmpt</small>
+<nav class="site"><span class="brand">KKOWBOY</span><a class="on" href="index.html">Player</a><a href="about.html">The demo</a><a href="porting.html">How it was ported</a><a href="writeups/WRITEUP-effects.html">Effects write-up</a><a href="writeups/WRITEUP-asm.html">Asm write-up</a><a href="https://github.com/kassoulet/kkowboy_by_blasphemy">Source</a></nav>
+<header class="top"><h1>FINAL KKOWBOY</h1><small>Blasphemy &amp; Purple - 1998 - DOS demo - every frame is computed live in your browser by a static recompile of the original KKOWBOY.EXE (512x256, square pixels), music by libopenmpt</small></header>
 <div id="stage"><canvas id="c" width="512" height="256"></canvas><div id="go">Loading...</div></div>
-<div id="bar"><button id="pp" title="Space">Play</button><button id="b10">-10s</button><input id="seek" type="range" min="0" max="1964" step="1" value="0"><button id="f10">+10s</button><span id="tm">0:00 / 3:16</span><button id="fs">Fullscreen</button></div>
+<div id="bar"><button id="pp" title="Space">Play</button><button id="b10">-10s</button><input id="seek" type="range" min="0" max="1964" step="1" value="0" aria-label="Seek"><button id="f10">+10s</button><span id="tm">0:00 / 3:16</span><button id="fs">Fullscreen</button></div>
 <p class="k" id="st"></p>
-<p class="k">Keys: Space = play/pause - Left/Right = -/+5 s (Shift = 10 s) - Home/End - F = fullscreen - M = mute. Seeking restores a checkpoint and re-renders from it, so a jump takes a moment.</p>
+<p class="k">Keys: <kbd>Space</kbd> = play/pause - <kbd>Left</kbd>/<kbd>Right</kbd> = -/+5 s (<kbd>Shift</kbd> = 10 s) - <kbd>Home</kbd>/<kbd>End</kbd> - <kbd>F</kbd> = fullscreen - <kbd>M</kbd> = mute. Seeking restores a checkpoint and re-renders from it, so a jump takes a moment. If the browser cannot compute a frame in time, the player says "computing..." and catches up.</p>
+
+<section class="sec" id="what"><h2>What you are watching</h2>
+<p><b>Final KKOWBOY</b> is a 3-minute truecolor demo for DOS by <b>Blasphemy</b> and <b>Purple</b> with music by <b>mellow-d / TPOLM</b> (<a href="about.html">more about the original</a>). Nothing here is a re-implementation of its effects: the x86 machine code of <code>KKOWBOY.EXE</code> was translated instruction by instruction into JavaScript, and that translated program runs in a Web Worker, starting from a memory snapshot of the demo taken right after its loading phase. Its pixels are then compared byte for byte with frames captured from the original running in an emulator (<a href="porting.html">how it was done</a>).</p>
+<table><tr><th>frames</th><th>result against the emulated original</th></tr>
+<tr><td>3 .. 5818</td><td><b>exact</b>: 0 differing bytes, every frame to the end of the demo</td></tr>
+<tr><td>1, 2</td><td>differ (~100 k bytes); believed to be an artefact of the emulator capture (an uninitialised stack read), not of the port</td></tr></table>
+<p>The picture is the 512x256 window the demo draws in the middle of a 640x480 VESA screen, so it is shown with <b>square pixels (2:1)</b>, not stretched to 4:3. The music is the original <code>KKOWBOY.XM</code> played by libopenmpt; it is not the original MIDAS player, and the picture follows the music through the demo's own timer-tick schedule (an approximate mapping).</p>
+</section>
+
+<section class="sec" id="gallery"><h2>Scenes</h2>
+<p>Frames rendered from the emulator capture of the original. Click one to jump there.</p>
+<div class="gal">
+<a href="?t=3.1" data-t="3.1"><img loading="lazy" src="assets/f0030.webp" alt="white sun flash" width="512" height="256"><span><b>0:03</b> frame 30 - the opening sun flash</span></a>
+<a href="?t=15.3" data-t="15.3"><img loading="lazy" src="assets/f0250.webp" alt="KKOWBOY logo" width="512" height="256"><span><b>0:15</b> frame 250 - the KKOWBOY logo</span></a>
+<a href="?t=30.8" data-t="30.8"><img loading="lazy" src="assets/f0600.webp" alt="purple + blasphemy" width="512" height="256"><span><b>0:30</b> frame 600 - purple + blasphemy</span></a>
+<a href="?t=57.6" data-t="57.6"><img loading="lazy" src="assets/f1440.webp" alt="flare over a 3D scene" width="512" height="256"><span><b>0:57</b> frame 1440 - flare over a 3D scene</span></a>
+<a href="?t=67.1" data-t="67.1"><img loading="lazy" src="assets/f1740.webp" alt="3d kkowboy text over rings" width="512" height="256"><span><b>1:07</b> frame 1740 - "3d kkowboy" over rings</span></a>
+<a href="?t=76.2" data-t="76.2"><img loading="lazy" src="assets/f2040.webp" alt="orange faceted object" width="512" height="256"><span><b>1:16</b> frame 2040 - faceted object</span></a>
+<a href="?t=85.1" data-t="85.1"><img loading="lazy" src="assets/f2280.webp" alt="kkowballs wire blobs" width="512" height="256"><span><b>1:25</b> frame 2280 - kkowballs</span></a>
+<a href="?t=104.1" data-t="104.1"><img loading="lazy" src="assets/f2820.webp" alt="greetings" width="512" height="256"><span><b>1:44</b> frame 2820 - greetings</span></a>
+<a href="?t=123.9" data-t="123.9"><img loading="lazy" src="assets/f3480.webp" alt="textured 3D objects" width="512" height="256"><span><b>2:03</b> frame 3480 - textured 3D objects</span></a>
+<a href="?t=138.9" data-t="138.9"><img loading="lazy" src="assets/f4080.webp" alt="four boxes" width="512" height="256"><span><b>2:18</b> frame 4080 - the four boxes</span></a>
+<a href="?t=147.3" data-t="147.3"><img loading="lazy" src="assets/f4440.webp" alt="flare in a polygon tunnel" width="512" height="256"><span><b>2:27</b> frame 4440 - flare in a polygon cave</span></a>
+<a href="?t=153.4" data-t="153.4"><img loading="lazy" src="assets/f4740.webp" alt="orange shape around a flare" width="512" height="256"><span><b>2:33</b> frame 4740 - morphing outline</span></a>
+<a href="?t=165.9" data-t="165.9"><img loading="lazy" src="assets/f4980.webp" alt="credits over a blurred tunnel" width="512" height="256"><span><b>2:45</b> frame 4980 - credits</span></a>
+<a href="?t=179.5" data-t="179.5"><img loading="lazy" src="assets/f5220.webp" alt="blue and orange rings" width="512" height="256"><span><b>2:59</b> frame 5220 - rings</span></a>
+<a href="?t=186.5" data-t="186.5"><img loading="lazy" src="assets/f5460.webp" alt="end logo" width="512" height="256"><span><b>3:06</b> frame 5460 - the end logo</span></a>
+</div></section>
+
+<section class="sec" id="more"><h2>Read more</h2>
+<div class="cards">
+<a class="card" href="about.html"><b>The original demo</b><span>Final KKOWBOY, its credits, its files and how it is built: a Watcom C++ demo framework, MIDAS, truecolor VESA.</span></a>
+<a class="card" href="porting.html"><b>How it was ported</b><span>Unicorn emulation, flip-locked golden frames, the x86 to JS static recompiler, the x87 double-double model, checkpoints for seeking.</span></a>
+<a class="card" href="writeups/WRITEUP-effects.html"><b>Effects write-up</b><span>How the scenes are drawn.</span></a>
+<a class="card" href="writeups/WRITEUP-asm.html"><b>Asm write-up</b><span>The best tricks found in the machine code.</span></a>
+</div></section>
+<footer class="site">Original demo by Blasphemy &amp; Purple (1998); music by mellow-d / TPOLM. Port and reverse engineering: <a href="https://github.com/kassoulet/kkowboy_by_blasphemy">source on GitHub</a>.</footer>
+<script>
+// gallery: jump inside the already loaded player instead of reloading the page (falls back to ?t= links)
+document.querySelectorAll('.gal a[data-t]').forEach(a => a.addEventListener('click', e => {
+  if (typeof window.seekTo !== 'function') return; e.preventDefault(); window.seekTo(+a.dataset.t);
+  document.getElementById('stage').scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+</script>
 <script type="module" src="main.js"></script></body></html>

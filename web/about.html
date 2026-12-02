@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KKOWBOY - the original demo</title>
+<meta name="description" content="Final KKOWBOY by Blasphemy & Purple (1998): credits, files and how the DOS original is built.">
+<link rel="stylesheet" href="site.css">
+</head><body>
+<nav class="site"><span class="brand">KKOWBOY</span><a href="index.html">Player</a><a class="on" href="about.html">The demo</a><a href="porting.html">How it was ported</a><a href="writeups/WRITEUP-effects.html">Effects write-up</a><a href="writeups/WRITEUP-asm.html">Asm write-up</a><a href="https://github.com/kassoulet/kkowboy_by_blasphemy">Source</a></nav>
+<main class="doc">
+<h1>FINAL KKOWBOY</h1>
+<p class="lead">Blasphemy &amp; Purple - 1998 - truecolor demo for DOS (and Windows) - <a href="index.html">watch it</a></p>
+
+<p>KKOWBOY is a three-minute demo made by the Danish groups <b>Blasphemy</b> and <b>Purple</b>, with music by <b>mellow-d</b> of TPOLM. The archive ported here is the <b>final</b> version: its <code>FILE_ID.DIZ</code> is titled "FINAL KKOWBOY" and its frame of letters spells <i>tp8</i>, <i>blasphemy</i>, <i>purple</i> and <i>1998</i> (tp8: The Party 1998). The executables and the data file are dated January 1999, the music module December 1998.</p>
+<p>It is a late-90s PC demo in every sense: 24-bit truecolor through VESA, real-time 3D scenes loaded from 3D Studio files with cameras and lights, environment mapping, flares, glenz and wireframe objects, tunnels, pre-rendered frame sets, a greetings scroller, all written in C++ with the floating-point unit doing the geometry, and a FastTracker 2 module played by the MIDAS Sound System.</p>
+
+<figure><img src="assets/f1740.webp" alt="3d kkowboy text over magenta and cyan rings, an environment-mapped object in the middle" width="512" height="256"><figcaption>Frame 1740 (1:07), rendered from the emulator capture of the original.</figcaption></figure>
+
+<h2>Credits</h2>
+<p>As listed in <code>INFOFILE.TXT</code> ("welkkome my friend - we have kkome from far away to show you the magikk of our magikk show"):</p>
+<table>
+<tr><th>effekkts kkode</th><td>slyde / blasphemy, vipa / purple</td></tr>
+<tr><th>musikk</th><td>mellow-d / tpolm</td></tr>
+<tr><th>graphikks</th><td>thorsten / purple, byter / blasphemy, mads / purple</td></tr>
+<tr><th>direkktx kkode</th><td>rbecue / purple</td></tr>
+<tr><th>askkii art</th><td>ekkho / fudGe</td></tr>
+<tr><th>underkkover agent</th><td>kkraft / fudGe</td></tr>
+</table>
+<p>The in-demo credits (frame 4980) read: slyde :: code, vipa :: code, md :: music, byter :: 3d, thorsten :: 3d / graphics, mads :: graphics. The info file ends with "goodbye - see you at summer enkkounter".</p>
+
+<h2>The archive</h2>
+<table>
+<tr><th>file</th><th>what it is</th></tr>
+<tr><td><code>KKOWBOY.EXE</code></td><td>the DOS demo (505 KB): a PMODE/W 1.33 DOS extender stub plus a 32-bit Watcom C/C++ program. This is the one ported.</td></tr>
+<tr><td><code>KKOWBOYW.EXE</code></td><td>a Windows (PE32) build of the same demo, with the DirectX code by rbecue (not examined).</td></tr>
+<tr><td><code>KKOWBOY.DAT</code></td><td>"Blasphemy Library File" (1.6 MB): payload bytes XORed with 0x2a, a trailing directory of 21-byte entries (name, size, offset). 57 files: 51 PNG textures and pictures, 6 <code>.3DS</code> scenes.</td></tr>
+<tr><td><code>KKOWBOY.XM</code></td><td>the music, a FastTracker 2 module (978 KB).</td></tr>
+<tr><td><code>INFOFILE.TXT</code>, <code>FILE_ID.DIZ</code></td><td>ASCII art, credits and command-line options.</td></tr>
+</table>
+<p>Command-line options for both executables, from the info file:</p>
+<table>
+<tr><td><code>audio</code></td><td>manual sound setup</td></tr>
+<tr><td><code>window</code></td><td>run kkowboy in a window</td></tr>
+<tr><td><code>lowmem</code></td><td>minimize memory requirements</td></tr>
+<tr><td><code>hicolor</code></td><td>use hicolor instead of truecolor</td></tr>
+<tr><td><code>triple</code> / <code>double</code> / <code>single</code></td><td>triple buffering if possible (default) / double buffering / no page buffering</td></tr>
+</table>
+
+<h2>How the original is built</h2>
+<h3>The program</h3>
+<p>Under the PMODE/W stub sits a classic C++ demo framework compiled with Watcom C/C++32. Strings in the binary identify its parts: <b>libpng and zlib</b> to decode the PNG textures from the DAT file, the <b>MIDAS Sound System 0.6.2</b> to play the XM module, a home-made <b>VESA manager</b> (windowed and linear framebuffer modes), a screen/surface class, and a <b>3DS loader</b> that knows objects, cameras and lights ("Object/Camera/Light "%s" not found in scene").</p>
+<p>The demo itself is a <b>script</b>: a null-terminated array of "part" objects (each effect is a C++ object with virtual init/start/setup/render/end methods) and a linked list of timed script entries saying which part runs when, with which parameters. Every frame, the main loop reads the demo time, runs the render method of every active entry with that time as a double, presents the frame, then waits for the next timer tick.</p>
+<p>The textures tell what the effects are: tunnel textures, four spiral pictures, environment maps for the 3DS objects (OBJEKKT, AMOKK2, THINGIE3, SOEJLER, HAIR, SLIDEIN), a glenz texture, raster and cloud maps with colour tables, two 512x256 pre-rendered frame sets (ABC8*, CIRC*) played as animations, a flare, the KKOWBOY logo pieces, side panels, two credits pictures, an end screen and a 3165x142 font for the scroller.</p>
+
+<h3>The screen</h3>
+<p>The VESA manager scans the VESA mode list for a truecolor mode and (in the emulator) picks mode 0x112, <b>640x480 with 24 bits per pixel</b> on a linear framebuffer. The demo renders a <b>512x256</b> picture and copies it, line by line, to the middle of that screen (x 64, y 112), leaving black borders around it. Pixels are stored B, G, R in memory. Because 640x480 on a 4:3 monitor has square pixels, the 512x256 window is a 2:1 picture: the web player shows it at exactly that ratio instead of the 4:3 stretch used for 320x200 demos.</p>
+
+<h3>Time and music</h3>
+<p>MIDAS reprograms the PC timer to 70 Hz. Its interrupt handler plays the module and calls the demo's tick callbacks, which advance a tick counter and a small ring of (music position, time) samples. The demo reads its time only at the start of a frame and paces itself by polling a frame counter in a wait loop at the end of the frame. So the picture is driven by the 70 Hz tick count, and through it by the music, not by the frame rate: a slow PC drops frames but stays in sync.</p>
+
+<h3>The floating point</h3>
+<p>All geometry runs on the x87 FPU. The first scenes run it in its default 24-bit precision; from frame 1290 the code switches the control word to <b>64-bit precision with rounding toward +infinity</b> (and to other rounding modes around <code>frndint</code>), and keeps extended-precision values on the FPU stack across comparisons that decide which script entries run. These details turned out to matter for an exact port: see <a href="porting.html#x87">the x87 model</a>.</p>
+
+<h2>FILE_ID.DIZ</h2>
+<pre class="ascii"> FINAL KKOWBOY
+
+┌─┐┌─┐┌─┐┌─┐┌─┐
+│t││p││8││b││l│
+└─┘└─┘└─┘└─┘└─┘
+┌─┐    _    ┌─┐
+│p│ __/ \__ │a│
+└─┘  (* *)  └─┘
+┌─┐    "    ┌─┐
+│u│ _/~~~\_ │s│
+└─┘/       \└─┘
+┌─┐|    *  |┌─┐
+│r│| |   | |│p│
+└─┘| |   | |└─┘
+┌─┐|_|___|_|┌─┐
+│p│|w/   \w │h│
+└─┘ 8  _  8 └─┘
+┌─┐ | | | | ┌─┐
+│l│ | | | | │e│
+└─┘ | | | | └─┘
+┌─┐ | | | | ┌─┐
+│e│ |_| |_| │m│
+└─┘ /_\ /_\ └─┘
+┌─┐┌─┐┌─┐┌─┐┌─┐
+│1││9││9││8││y│
+└─┘└─┘└─┘└─┘└─┘
+
+ FINAL KKOWBOY</pre>
+</main>
+<footer class="site"><a href="index.html">Back to the player</a> - <a href="porting.html">How it was ported</a></footer>
+</body></html>

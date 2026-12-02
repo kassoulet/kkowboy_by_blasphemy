@@ -214,8 +214,21 @@ def gen(a):
         t=num(ops[0].split()[0]); return ('R.S.rpc=0x%x;R.S.rfn=@E@;'%n if 'PRESENT' in NATIVE[t] else '')+NATIVE[t] if t in NATIVE else ('esp=(esp-4)|0;R.SH.s[R.SH.n++]=0x%x;f_%x();R.SH.n--;'%(n,t) if SHADOW else 'esp=(esp-4)|0;f_%x();'%t)
     if m=='ret': k=num(ops[0]) if ops else 0; return 'esp=(esp+%d)|0;return;'%(4+k)
     raise Exception('unhandled %s %s @%x'%(m,o,a))
+def inline_fpush(code):
+    """fpush(X); -> inline push (the helper call was not inlined in the big generated functions)"""
+    while True:
+        i=code.find('fpush(')
+        if i<0 or (i>0 and (code[i-1].isalnum() or code[i-1] in '._')): return code
+        j=i+6; dep=1; k=j
+        while dep:
+            if code[k]=='(': dep+=1
+            elif code[k]==')': dep-=1
+            k+=1
+        assert code[k]==';'
+        code=code[:i]+'{const v_=%s;const s_=sp-1;sp=s_;f[s_]=v_;gh[s_]=NaN;}'%code[j:k-1]+code[k+1:]
 def fpu(a,b,m,o):
     r=fpu_(a,b,m,o)
+    if not os.environ.get('NOINLFP'): r=inline_fpush(r)
     r=r.replace('f[sp]=Math.sqrt(f[sp]);','R.fsqrt();')
     if FP24: r=r.replace('Math.sqrt(f[sp])','Math.fround(Math.sqrt(f[sp]))')
     return re.sub(r'(?<![A-Za-z_.])sp(?![A-Za-z_])','S.sp',r).replace('eax=(eax&~0xffff)|fsw;','eax=(eax&~0xffff)|S.fsw;')
@@ -277,7 +290,8 @@ FW={'add','sub','cmp','and','or','xor','test','neg','shl','shr','sar'}   # overw
 FR={'adc','sbb','rcr','rcl','sahf_','lahf','pushf'}
 def live(a,depth=60):
     """may the flags set by the instruction at a be read before being overwritten?  (conservative: unknown -> True)"""
-    a=nxt.get(a)
+    return live_at(nxt.get(a),depth)
+def live_at(a,depth=60):
     while depth>0 and a in ins:
         m=ins[a][1]; depth-=1
         if m.startswith('j') and m[1:] in COND: return True
@@ -289,6 +303,42 @@ def live(a,depth=60):
         if m in FW: return False
         a=nxt.get(a)
     return True
+FUSE_OPS={'cmp','sub','test','and','or','xor','add','inc','dec'}
+def fused_cond(m,c,sz):
+    """JS condition of jcc c evaluated right after op m (operands in a_/b_ for cmp/sub, result in t otherwise), or None"""
+    sb=32-sz
+    S=(lambda v:'(%s|0)'%v) if sz==32 else (lambda v:'(%s<<%d>>%d)'%(v,sb,sb))
+    if m in('cmp','sub'):
+        return {'e':'a_===b_','z':'a_===b_','ne':'a_!==b_','nz':'a_!==b_','b':'a_<b_','c':'a_<b_','ae':'a_>=b_','nc':'a_>=b_','be':'a_<=b_','a':'a_>b_',
+                'l':'%s<%s'%(S('a_'),S('b_')),'ge':'%s>=%s'%(S('a_'),S('b_')),'le':'%s<=%s'%(S('a_'),S('b_')),'g':'%s>%s'%(S('a_'),S('b_')),
+                's':'((a_-b_)<<%d)<0'%sb,'ns':'((a_-b_)<<%d)>=0'%sb}.get(c)
+    tz='((%s)===0)'%('t' if sz==32 else 't&%s'%hex((1<<sz)-1)); ts='((t<<%d)<0)'%sb
+    d={'e':tz,'z':tz,'ne':'!'+tz,'nz':'!'+tz,'s':ts,'ns':'!'+ts}
+    if m in('test','and','or','xor'): d.update({'l':ts,'ge':'!'+ts,'le':'(%s||%s)'%(tz,ts),'g':'(!%s&&!%s)'%(tz,ts),'be':tz,'a':'!'+tz})
+    return d.get(c)
+MEMF={'rd8':('M8[',']',0),'rd16':('DV.getUint16(',',true)',0),'rd32':('DV.getInt32(',',true)',0),'rdf32':('DV.getFloat32(',',true)',0),'rdf64':('DV.getFloat64(',',true)',0),
+      'wr8':None,'wr16':('DV.setUint16(',',true)',1),'wr32':('DV.setInt32(',',true)',1)}
+def inline_mem(code):
+    """rd32(x) -> DV.getInt32(x,true), wr32(a,v) -> DV.setInt32(a,v,true), rd8/wr8 -> M8[..]: V8 lowers DataView/typed-array accesses in place (the helper calls were often not inlined)"""
+    out=[]; i=0
+    rx=re.compile(r'(?<![\w$.])(rd8|rd16|rd32|rdf32|rdf64|wr8|wr16|wr32)\(')
+    while True:
+        m=rx.search(code,i)
+        if not m: out.append(code[i:]); break
+        out.append(code[i:m.start()]); j=m.end(); dep=1; k=j; comma=None
+        while dep:
+            c=code[k]
+            if c=='(': dep+=1
+            elif c==')': dep-=1
+            elif c==',' and dep==1 and comma is None: comma=k
+            k+=1
+        inner=inline_mem(code[j:k-1]); nm=m.group(1)
+        if nm=='wr8':
+            ci=comma-j; out.append('M8[%s]=(%s)'%(inline_mem(code[j:comma]),inline_mem(code[comma+1:k-1])))
+        else:
+            a,b,_=MEMF[nm]; out.append(a+inner+b)
+        i=k
+    return ''.join(out)
 def strip(code):
     code=re.sub(r'(?<![A-Za-z_.])(?:cf|of|zf|sf)=[^;]*;','',code)
     for v in ('a_','b_'):   # operand temporaries only the flags used
@@ -322,10 +372,56 @@ def reach(entry):
             a=nxt[a]
     return sorted(seen),calls
 BAD=[]
+LOCALS=os.environ.get('LOCALS','1')!='0'   # registers/flags live in function locals (V8 keeps them in machine registers); the module globals $eax.. are synced at calls, returns and hooks
+GREG=['eax','ecx','edx','ebx','esp','ebp','esi','edi','cf','pf','zf','sf','of']
+ALLR=set(GREG)
+CALLRE=r'(?<![\w$.])(f_[0-9a-f]+\(\);|R\.ind\(r_\);|R\.H\.\w+\(\);)'
+def regs_of(body):
+    used={r for r in GREG if re.search(r'(?<![\w$.])%s(?![\w$])'%r,body)}
+    wr={r for r in used if re.search(r'(?<![\w$.])%s=(?!=)'%r,body)}
+    return used,wr
+def summaries(items):
+    """per function e: (USE,WRT) = registers it (or anything it calls) may read / write; indirect calls and hooks = all (the core reads/writes all registers)"""
+    own={}; calls={}
+    for it in items:
+        if it[0]!='f': continue
+        e,body=it[1],it[3]; u,w=regs_of(body); o=own.setdefault(e,[set(),set()]); o[0]|=u; o[1]|=w
+        c=calls.setdefault(e,set())
+        for m in re.finditer(CALLRE,body):
+            x=m.group(1)
+            if x.startswith('f_'): c.add(int(x[2:-3],16))
+            else: o[0]|=ALLR; o[1]|=ALLR
+    USE={e:set(v[0]) for e,v in own.items()}; WRT={e:set(v[1]) for e,v in own.items()}
+    ch=True
+    while ch:
+        ch=False
+        for e in USE:
+            for c in calls[e]:
+                cu,cw=(USE.get(c,ALLR),WRT.get(c,ALLR))
+                if not cu<=USE[e]: USE[e]|=cu; ch=True
+                if not cw<=WRT[e]: WRT[e]|=cw; ch=True
+    return USE,WRT
+def localize(head,body,USE=None,WRT=None):
+    """head = 'function f_..(pc){' ; body = the rest.  Load the used registers at entry, write the assigned ones back before every exit/call-out, reload after call-outs
+    (at a direct call only the registers the callee may read / write)."""
+    if not LOCALS: return head+body
+    u,w=regs_of(body); used=[r for r in GREG if r in u]; wr=[r for r in GREG if r in w]
+    SV=''.join('$%s=%s;'%(r,r) for r in wr); LD=''.join('%s=$%s;'%(r,r) for r in used)
+    body=re.sub(r'(?<![\w$.])return([^;]*);',lambda m:'{%sreturn%s;}'%(SV,m.group(1)),body)
+    def call(m):
+        x=m.group(1)
+        if x.startswith('f_') and USE is not None:
+            c=int(x[2:-3],16); cu,cw=USE.get(c,ALLR),WRT.get(c,ALLR)
+            return ''.join('$%s=%s;'%(r,r) for r in wr if r in cu)+x+''.join('%s=$%s;'%(r,r) for r in used if r in cw)
+        return SV+x+LD
+    body=re.sub(CALLRE,call,body)
+    assert 'R.H.' not in re.sub(r'R\.H\.\w+\(\);','',body), 'unhandled hook call'
+    decl='let '+','.join(['%s=$%s'%(r,r) for r in used]+['a_=0','b_=0','x_=0','t=0','q_=0','r_=0','k_=0'])+';'
+    return head+decl+body
 def main():
     ents=[int(x,16) for x in sys.argv[sys.argv.index('--')+1:]]
     funcs=[]; todo=list(ents); done=set()
-    out=["// GENERATED by re/x86js.py from the original binary's code (see re/NOTES.md, recompiler evaluation).  Do not edit.\nimport * as R from './x86rt.mjs';\nconst {rd8,rd16,rd32,wr8,wr16,wr32,rdf32,rdf64,wrf32,wrf64,f,fpush,fxch,fist,sx16,fp_add,fp_mul,fp_sub,fp_subr,fp_div,fp_div_raw,fp_divr,fp_com,fp_add_st,fp_mul_st,fp_sub_st,fp_subr_st,fp_div_st,fp_divr_st,fp_com_st,fp_add_to,fp_mul_to,fp_sub_to,fp_subr_to,fp_div_to,fp_divr_to}=R;\nconst S=R.S;let k_=0,eax=0,ecx=0,edx=0,ebx=0,esp=0,ebp=0,esi=0,edi=0,cf=false,pf=false,zf=false,sf=false,of=false,a_=0,b_=0,x_=0,t=0,q_=0,r_=0;\n// sp (x87 stack pointer) lives in S.sp: use accessor shims\n"]
+    out=["// GENERATED by re/x86js.py from the original binary's code (see re/NOTES.md, recompiler evaluation).  Do not edit.\nimport * as R from './x86rt.mjs';\nconst {rd8,rd16,rd32,wr8,wr16,wr32,rdf32,rdf64,wrf32,wrf64,f,fpush,fxch,fist,sx16,fp_add,fp_mul,fp_sub,fp_subr,fp_div,fp_div_raw,fp_divr,fp_com,fp_add_st,fp_mul_st,fp_sub_st,fp_subr_st,fp_div_st,fp_divr_st,fp_com_st,fp_add_to,fp_mul_to,fp_sub_to,fp_subr_to,fp_div_to,fp_divr_to}=R;const DV=R.dv,M8=R.m8,gh=R.gh;\nconst S=R.S;"+("let $eax=0,$ecx=0,$edx=0,$ebx=0,$esp=0,$ebp=0,$esi=0,$edi=0,$cf=false,$pf=false,$zf=false,$sf=false,$of=false;" if LOCALS else "let k_=0,eax=0,ecx=0,edx=0,ebx=0,esp=0,ebp=0,esi=0,edi=0,cf=false,pf=false,zf=false,sf=false,of=false,a_=0,b_=0,x_=0,t=0,q_=0,r_=0;")+"\n// sp (x87 stack pointer) lives in S.sp: use accessor shims\n"]
     body=[]
     while todo:
         e=todo.pop()
@@ -336,29 +432,63 @@ def main():
             m=ins[a][1]
             if (m=='jmp' or (m.startswith('j') and m[1:] in COND)) and re.match(r'^(0x)?[0-9a-f]+$',ins[a][2].split()[0]): lab.add(num(ins[a][2].split()[0]))
         L=['export function f_%x(pc0){%slet pc=pc0||%s;for(;;){switch(pc){'%(e,('if(globalThis.TR&&!pc0)globalThis.TR.push(%d);'%e) if os.environ.get('TRACE') else '',hex(e))]; CS=[]   # CS: (address, case text) in address order
+        PIECE=int(os.environ.get('PIECE','200')); pidx={a:(i//PIECE if len(s)>PIECE*3 else 0) for i,a in enumerate(s)}
+        sset=set(s); tblt={x for tb in TBL.values() for x in tb}; FUSED={}; FJ=set()
+        if os.environ.get('FUSE','1')!='0':   # cmp/test/arith + jcc: the jcc condition is computed from the operands/result, no flags (only when the flags are dead after the jcc and the jcc is not a jump target)
+            for a in s:
+                m=ins[a][1]; j=nxt[a]
+                if m not in FUSE_OPS or j not in sset or j in lab or j in tblt or j==e or pidx[j]!=pidx[a] or j in PATCH or a in PATCH: continue
+                mj=ins[j][1]
+                if not(mj.startswith('j') and mj[1:] in COND and re.match(r'^(0x)?[0-9a-f]+$',ins[j][2].split()[0])): continue
+                ops=[x.strip() for x in re.split(r',(?![^\[]*\])',ins[a][2])]
+                sz=None
+                for o_ in ops:
+                    if o_ in R32: sz=32
+                    elif o_ in R16: sz=16
+                    elif o_ in R8L or o_ in R8H: sz=8
+                    else:
+                        mm=re.match(r'(BYTE|WORD|DWORD) PTR',o_)
+                        if mm: sz=SZ[mm.group(1)]
+                    if sz: break
+                if sz is None: continue
+                cnd=fused_cond(m,mj[1:],sz)
+                if cnd is None or live_at(nxt[j]) or live_at(num(ins[j][2].split()[0])): continue
+                FUSED[a]=(cnd,num(ins[j][2].split()[0])); FJ.add(j)
+        need={e}|lab|tblt   # case labels only where control can arrive through the switch (fewer labels = longer basic blocks for V8)
+        if len(s)>PIECE*3: need|={a for i,a in enumerate(s) if i%PIECE==0}
         for a in s:
-            try: g=gen(a)
+            if a in PATCH: need|={int(x,16) for x in re.findall(r'pc=(0x[0-9a-f]+)',PATCH[a])}
+        if os.environ.get('ALLCASES'): need=set(s)
+        for a in s:
+            try:
+                g=gen(a)
+                if a in FUSED: g=strip(g)+'if(%s){pc=%s;continue;}'%(FUSED[a][0],hex(FUSED[a][1]))
+                elif a in FJ: g=""
             except Exception as ex: BAD.append((e,str(ex))); g='throw new Error("unhandled");'
             if os.environ.get('HIST'): g='(globalThis.HC||(globalThis.HC={}))[%d]=(globalThis.HC[%d]|0)+1;'%(a,a)+g   # HIST=1: per-instruction execution counts (profiling aid, globalThis.HC)
             if a in NOROUND: assert 'fp_div(' in g; g=g.replace('fp_div(','fp_div_raw(')   # NOROUND=addr,..: guest fdiv whose result is not rounded to 24 bits (see NOTES 9c)
+            if not os.environ.get('WLOG'): g=inline_mem(g)   # WLOG=1: keep the helper calls (x86rt write log WL)
             g=PATCH.get(a,'')+g   # PATCHES='addr=js@@addr=js': JS run before the instruction at addr (hand-optimised loops)
             g=g.replace('@E@','0x%x'%e)
-            t='case %s:/*%s %s*/ %s'%(hex(a),ins[a][1],ins[a][2],g if (ins[a][1] not in FW|{'inc','dec','adc','sbb','imul'} or live(a)) else strip(g))
+            t=('case %s:/*%s %s*/ %s' if a in need else '/*%s %s %s*/ %s')%(hex(a),ins[a][1],ins[a][2],g if (a in FUSED or a in FJ or ins[a][1] not in FW|{'inc','dec','adc','sbb','imul'} or live(a)) else strip(g))
             if nxt[a] not in s and ins[a][1] not in('ret','jmp'): t+='pc=%s;continue;'%hex(nxt[a])
             CS.append((a,t))
-        PIECE=int(os.environ.get('PIECE','100'))
+        PIECE=int(os.environ.get('PIECE','200'))
         if len(CS)<=PIECE*3:
             L+=[t for a,t in CS]; L.append('default:throw new Error("pc "+pc.toString(16))}}}')
-            body.append('\n'.join(L))
+            hd='export function f_%x(pc0){'%e; txt='\n'.join(L); assert txt.startswith(hd)
+            body.append(('f',e,hd,txt[len(hd):]))
         else:   # V8 does not optimise one huge switch-in-a-loop function (and runs it in the interpreter): split into pieces of PIECE instructions; a piece returns the next pc when control leaves it (-1 = ret)
             ch=[CS[i:i+PIECE] for i in range(0,len(CS),PIECE)]; out_=[]
             for k,c in enumerate(ch):
                 inside={a for a,t in c}; fix=lambda t:re.sub(r'pc=(?!0x[0-9a-f]+;)([^;]+);continue;',r'return \1;',re.sub(r'return;','return -1;',re.sub(r'pc=(0x[0-9a-f]+);continue;',lambda m_:m_.group(0) if int(m_.group(1),16) in inside else 'return %s;'%m_.group(1),t)))
                 last=c[-1][0]; tail='' if ins[last][1] in('ret','jmp') or (nxt[last] not in s) else 'return %s;'%hex(nxt[last])
-                out_.append('function f_%x_%d(pc){for(;;){switch(pc){'%(e,k)+''.join(fix(t) for a,t in c)+tail+'default:throw new Error("pc "+pc.toString(16))}}}'%())
+                body.append(('f',e,'function f_%x_%d(pc){'%(e,k),'for(;;){switch(pc){'+''.join(fix(t) for a,t in c)+tail+'default:throw new Error("pc "+pc.toString(16))}}}'))
             disp='export function f_%x(pc0){%slet pc=pc0||%s;for(;;){'%(e,('if(globalThis.TR&&!pc0)globalThis.TR.push(%d);'%e) if os.environ.get('TRACE') else '',hex(e))+'pc='+''.join('pc<%s?f_%x_%d(pc):'%(hex(ch[k+1][0][0]),e,k) for k in range(len(ch)-1))+'f_%x_%d(pc);if(pc<0)return;}}'%(e,len(ch)-1)
-            body.append('\n'.join(out_)+'\n'+disp)
+            body.append(('raw',disp))
     print('externals:',' '.join('%x'%x for x in sorted(EXTS)));print(len(IND),'indirect call/jmp sites:',' '.join('%x'%x for x in sorted(IND))[:300]);print(len(done),'functions',len(BAD),'unhandled');[print(" f_%x: %s"%b) for b in BAD]; print('called:',' '.join('%x'%x for x in sorted(done)))
+    USE,WRT=summaries(body) if os.environ.get('IPA','1')!='0' else (None,None)
+    body=[localize(it[2],it[3],USE,WRT) if it[0]=='f' else it[1] for it in body]
     pre=open(os.environ['PRELUDE']).read() if os.environ.get('PRELUDE') else ''   # PRELUDE=file: JS appended to the module (native helpers that touch the registers / FN)
-    open(sys.argv[1],'w').write(''.join(out)+pre+'\n'.join(body)+'\nexport const FN={'+','.join('0x%x:f_%x'%(e,e) for e in sorted(done))+'};'+'\nexport function setRegs(o){({eax,ecx,edx,ebx,esp,ebp,esi,edi}=o);}\nexport function getRegs(){return {eax,ecx,edx,ebx,esp,ebp,esi,edi};}\n')
+    open(sys.argv[1],'w').write(''.join(out)+pre+'\n'.join(body)+'\nexport const FN={'+','.join('0x%x:f_%x'%(e,e) for e in sorted(done))+'};'+('\nexport function setRegs(o){({eax:$eax,ecx:$ecx,edx:$edx,ebx:$ebx,esp:$esp,ebp:$ebp,esi:$esi,edi:$edi}=o);}\nexport function getRegs(){return {eax:$eax,ecx:$ecx,edx:$edx,ebx:$ebx,esp:$esp,ebp:$ebp,esi:$esi,edi:$edi};}\n' if LOCALS else '\nexport function setRegs(o){({eax,ecx,edx,ebx,esp,ebp,esi,edi}=o);}\nexport function getRegs(){return {eax,ecx,edx,ebx,esp,ebp,esi,edi};}\n'))
 main()

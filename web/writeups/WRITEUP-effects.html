@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>KKOWBOY (Purple &amp; Blasphemy, 1998) - effects, framework,
+scenes</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+  :root{--bg:#fff;--fg:#1d1d22;--mut:#666;--ac:#c4155a;--code:#f3f3f6;--bd:#d8d8e0}
+  @media (prefers-color-scheme:dark){:root{--bg:#0b0b10;--fg:#d8d8e0;--mut:#9a9aa8;--ac:#ff6a9a;--code:#17171f;--bd:#33333f}}
+  *{box-sizing:border-box}
+  body{margin:0 auto;max-width:62rem;padding:0 16px;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,sans-serif}
+  #wunav{display:flex;gap:16px;flex-wrap:wrap;padding-top:12px;padding-bottom:8px;border-bottom:1px solid var(--bd);font-size:14px}
+  a{color:var(--ac)}
+  h1,h2,h3,h4{line-height:1.25;margin-top:1.8em}
+  img{max-width:100%;height:auto;image-rendering:auto}
+  pre{background:var(--code);border:1px solid var(--bd);border-radius:4px;padding:10px 12px;overflow-x:auto;font-size:13px;line-height:1.4}
+  code{background:var(--code);padding:1px 4px;border-radius:3px;font-size:.92em;overflow-wrap:anywhere}
+  pre code{background:none;padding:0;overflow-wrap:normal}
+  table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%}
+  td,th{border:1px solid var(--bd);padding:4px 8px}
+  blockquote{border-left:3px solid var(--bd);margin-left:0;padding-left:14px;color:var(--mut)}
+  #TOC{font-size:14px}#TOC ul{padding-left:1.2em}
+  #TOC>ul{padding-left:0;list-style:none}
+  details#toc-box{margin:12px 0}
+  </style>
+</head>
+<body>
+<nav id="wunav"><a href="../index.html">&larr; the demo</a> <a href="WRITEUP-asm.html">asm</a> <a href="WRITEUP-effects.html">effects</a> <a href="https://github.com/kassoulet/kkowboy_by_blasphemy">README on GitHub</a></nav>
+<nav id="TOC" role="doc-toc">
+<ul>
+<li><a href="#kkowboy-purple--blasphemy-1998---effects-framework-scenes"
+id="toc-kkowboy-purple--blasphemy-1998---effects-framework-scenes">KKOWBOY
+(Purple &amp; Blasphemy, 1998) - effects, framework, scenes</a>
+<ul>
+<li><a href="#0-at-a-glance" id="toc-0-at-a-glance">0. At a
+glance</a></li>
+<li><a href="#1-display-and-timing" id="toc-1-display-and-timing">1.
+Display and timing</a></li>
+<li><a href="#2-the-script" id="toc-2-the-script">2. The script</a></li>
+<li><a href="#3-the-library-under-the-parts"
+id="toc-3-the-library-under-the-parts">3. The library under the
+parts</a></li>
+<li><a href="#4-part-by-part" id="toc-4-part-by-part">4. Part by
+part</a>
+<ul>
+<li><a href="#41-logo-16---256-s-a-halftone-k-and-light-rays"
+id="toc-41-logo-16---256-s-a-halftone-k-and-light-rays">4.1 Logo (1.6 -
+25.6 s): a halftone K and light rays</a></li>
+<li><a href="#42-purple--blasphemy-256---415-s"
+id="toc-42-purple--blasphemy-256---415-s">4.2 "purple + blasphemy" (25.6
+- 41.5 s)</a></li>
+<li><a href="#43-part-3-415---523-s-an-almost-black-part"
+id="toc-43-part-3-415---523-s-an-almost-black-part">4.3 Part 3 (41.5 -
+52.3 s): an almost black part</a></li>
+<li><a href="#44-objekkt--glenz-523---626-s"
+id="toc-44-objekkt--glenz-523---626-s">4.4 objekkt / glenz (52.3 - 62.6
+s)</a></li>
+<li><a href="#45-circ-frames--amokk2-626---728-s"
+id="toc-45-circ-frames--amokk2-626---728-s">4.5 circ frames + amokk2
+(62.6 - 72.8 s)</a></li>
+<li><a href="#46-thingie3-728---795-s"
+id="toc-46-thingie3-728---795-s">4.6 thingie3 (72.8 - 79.5 s)</a></li>
+<li><a href="#47-kkowballs-795---954-s-metaball-contours"
+id="toc-47-kkowballs-795---954-s-metaball-contours">4.7 kkowballs (79.5
+- 95.4 s): metaball contours</a></li>
+<li><a href="#48-greetings-954---1205-s"
+id="toc-48-greetings-954---1205-s">4.8 Greetings (95.4 - 120.5
+s)</a></li>
+<li><a href="#49-soejler-1205---1307-s-a-3ds-set"
+id="toc-49-soejler-1205---1307-s-a-3ds-set">4.9 Soejler (120.5 - 130.7
+s): a 3DS set</a></li>
+<li><a href="#410-four-boxes-1307---1410-s"
+id="toc-410-four-boxes-1307---1410-s">4.10 Four boxes (130.7 - 141.0
+s)</a></li>
+<li><a href="#411-hair-tunnel-1410---1563-s"
+id="toc-411-hair-tunnel-1410---1563-s">4.11 Hair tunnel (141.0 - 156.3
+s)</a></li>
+<li><a href="#412-blur-tunnel-and-credits-1563---1769-s"
+id="toc-412-blur-tunnel-and-credits-1563---1769-s">4.12 Blur tunnel and
+credits (156.3 - 176.9 s)</a></li>
+<li><a href="#413-rings-and-end-screen-1769---1927-s"
+id="toc-413-rings-and-end-screen-1769---1927-s">4.13 Rings and end
+screen (176.9 - 192.7 s)</a></li>
+</ul></li>
+<li><a href="#5-assets" id="toc-5-assets">5. Assets</a></li>
+<li><a href="#6-how-it-was-reverse-engineered"
+id="toc-6-how-it-was-reverse-engineered">6. How it was reverse
+engineered</a></li>
+</ul></li>
+</ul>
+</nav>
+<h1
+id="kkowboy-purple--blasphemy-1998---effects-framework-scenes">KKOWBOY
+(Purple &amp; Blasphemy, 1998) - effects, framework, scenes</h1>
+<p><em>Final Kkowboy</em> by <strong>Purple</strong> and
+<strong>Blasphemy</strong> (effects code: slyde, vipa; music: mellow-d /
+tpolm; graphics: thorsten, byter, mads; DirectX code: rbecue; from
+<code>INFOFILE.TXT</code>). A 505 KB DOS executable (PMODE/W + Watcom
+C++), a 1.6 MB data file <code>KKOWBOY.DAT</code> (57 files: 51 PNG, 6
+3D Studio <code>.3DS</code>), a 978 KB XM module played by MIDAS 0.6.2.
+<code>KKOWBOYW.EXE</code> is the DirectX build of the same program (not
+examined). About 191 s.</p>
+<p>This document is about <em>what the demo draws and how</em>. The
+asm-level details are in <a href="WRITEUP-asm.html">WRITEUP-asm.md</a>;
+how exact the port is, in the README. Code addresses are linear
+addresses in the unpacked image. Facts read from the code are marked
+with their address; descriptions that come only from looking at the
+frames are marked <em>(from the picture)</em>.</p>
+<h2 id="0-at-a-glance">0. At a glance</h2>
+<p><img src="figures/parts.png" alt="one frame per part" /></p>
+<p><em>Figure: one frame of each of the 13 parts of the script, from the
+Unicorn golden run (identical to the port's output from frame 3 on).
+Times are music time, <code>ticks/70 + 1.6 s</code> as in the
+README.</em></p>
+<h2 id="1-display-and-timing">1. Display and timing</h2>
+<ul>
+<li><strong>Truecolour, not palette.</strong> The demo asks the VBE for
+a 24/32-bit linear mode with the right masks (it picks 0x112, 640x480x24
+here) and draws a 512x256 window at (64, 112). Everything is rendered
+into a <strong>512x256 surface of 32-bit pixels</strong>
+(<code>00RRGGBB</code>), the object at <code>[ds:0x10bc7c]</code>; the
+flip (0x1d3d0 -&gt; blit 0x59920) converts it to the screen format, 4
+pixels at a time for 24 bpp (asm write-up 5). The port shows the window
+with square pixels (2:1); the 640x480 frame around it is black.</li>
+<li><strong>The clock is the timer, in centiseconds.</strong> 0x1de70
+returns <code>ticks * 100 / (1193181 / 17045)</code> =
+<code>ticks * 100 / 70</code>: the MIDAS timer runs at 70 Hz and the
+time every part sees is a double in 1/100 s. Parts render
+<code>render(t)</code> once per frame; a frame takes as long as it takes
+(about 30 per second in the captured run, 5818 frames for 13 375
+ticks).</li>
+<li><strong>The script is keyed on the song position</strong>
+(order&lt;&lt;8 | row). Each change of position is timestamped by the
+timer callback and replayed by the main loop (asm write-up 11), which
+starts and ends script entries and forwards the event to the running
+part.</li>
+</ul>
+<h2 id="2-the-script">2. The script</h2>
+<p>The main loop (0x1d9d8) walks a null-terminated array of entries at
+<code>ds:0x10bd3c</code>:
+<code>{part object, start pos, end pos, started, done, start time}</code>.
+Each part is a C++ object with a vtable
+<code>{preload, load, setup(t0), render(t), event(pos, t), end, unload}</code>.
+At start-up the main loop calls every part's <code>preload</code> and,
+unless a flag is set (presumably <code>-lowmem</code>), its
+<code>load</code>; with the flag, <code>load</code> runs just before the
+part starts and <code>unload</code> right after it ends
+(0x1d970..0x1d982, 0x1da03, 0x1da51). <code>render</code> is called
+every frame while the entry is active. The table, read from the
+post-init snapshot:</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>pos (order:row)</th>
+<th>frame / time</th>
+<th>vtable, render</th>
+<th>assets loaded</th>
+<th>music cues handled by <code>event</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>00:00 - 05:00</td>
+<td>0 / 1.6 s</td>
+<td>0x10594c, 0x312d0</td>
+<td>kklogoo, rast</td>
+<td>04:20</td>
+</tr>
+<tr>
+<td>2</td>
+<td>05:00 - 08:0a</td>
+<td>416 / 25.6 s</td>
+<td>0x1058d4, 0x2e120</td>
+<td>os1, os2, os3</td>
+<td>05:10 05:34 06:10 06:30 07:10 07:32 (and 04:10, 04:32, which cannot
+fire)</td>
+</tr>
+<tr>
+<td>3</td>
+<td>08:04 - 0a:0a</td>
+<td>1048 / 41.8 s</td>
+<td>0x1057c4, 0x29bb0</td>
+<td>-</td>
+<td>08:10 08:20 08:30</td>
+</tr>
+<tr>
+<td>4</td>
+<td>0a:0a - 0c:0a</td>
+<td>1288 / 52.3 s</td>
+<td>0x10592c, 0x2f540</td>
+<td>objekkt.3ds, glenzb</td>
+<td>0a:0a 0a:18 0a:1c 0a:2a 0b:0a 0b:18 0b:1c 0b:2a 0b:30</td>
+</tr>
+<tr>
+<td>5</td>
+<td>0c:0a - 0e:0a</td>
+<td>1583 / 62.6 s</td>
+<td>0x10588c, 0x2cd20</td>
+<td>circ0000-0070, cldsmap2, amokk2.3ds</td>
+<td>rows x4 and xa of every 16, 0c:14 - 0e:0a (16 cues)</td>
+</tr>
+<tr>
+<td>6</td>
+<td>0e:0a - 10:0a</td>
+<td>1929 / 72.8 s</td>
+<td>0x10590c, 0x2ec90</td>
+<td>thingie3.3ds, coloursp, clrtext</td>
+<td>0f:0a</td>
+</tr>
+<tr>
+<td>7</td>
+<td>10:0a - 13:10</td>
+<td>2151 / 79.5 s</td>
+<td>0x105834, 0x2bc50</td>
+<td>kkbback, kkbtop, kkbbot</td>
+<td>16 positions in 10:12 - 12:3a (and six in 13:xx, which cannot
+fire)</td>
+</tr>
+<tr>
+<td>8</td>
+<td>13:10 - 18:0a</td>
+<td>2541 / 95.4 s</td>
+<td>0x1056f4, 0x211e0</td>
+<td>abc80000-18, topleft, botleft, right, Font</td>
+<td>13:12 13:3c 14:12 14:3c 15:0a 16:0a 16:1f 17:0a</td>
+</tr>
+<tr>
+<td>9</td>
+<td>18:0a - 1a:0a</td>
+<td>3335 / 120.5 s</td>
+<td>0x1056b4, 0x1eb10</td>
+<td>soejler.3ds, stefenv, stef, pillds4, tuntex2r, tuntex3r</td>
+<td>19:34</td>
+</tr>
+<tr>
+<td>10</td>
+<td>1a:0a - 1c:0a</td>
+<td>3793 / 130.7 s</td>
+<td>0x105744, 0x28530</td>
+<td>spiral1-4</td>
+<td>rows x2 and xa, 1a:0a - 1c:02 (1a:02 and 1c:0a - 1c:3a cannot
+fire)</td>
+</tr>
+<tr>
+<td>11</td>
+<td>1c:0a - 1f:0a</td>
+<td>4144 / 141.0 s</td>
+<td>0x1058b4, 0x2d960</td>
+<td>oraflare, hair.3ds</td>
+<td>1d:0a 1e:00 1e:0a</td>
+</tr>
+<tr>
+<td>12</td>
+<td>1f:0a - 23:0a</td>
+<td>4838 / 156.3 s</td>
+<td>0x105714, 0x222e0</td>
+<td>credits1, credits2, indi</td>
+<td>20:0a 21:0a</td>
+</tr>
+<tr>
+<td>13</td>
+<td>23:0a - 26:10</td>
+<td>5147 / 176.9 s</td>
+<td>0x105694, 0x1e050</td>
+<td>slidein.3ds, endscr</td>
+<td>25:0a (and 19:34, copied from part 9, dead)</td>
+</tr>
+</tbody>
+</table>
+<p>Notes on the table: the entries run strictly one after the other, so
+an entry becomes current only when the previous one is done (part 3
+really starts at 08:0a, not 08:04), and a part's <code>event</code> only
+sees positions from then until its end position: cases outside that
+window (part 2's 04:xx, part 7's 13:xx, part 10's 1c:0a and later, part
+13's 19:34) are dead code, a hint that the script was re-timed after the
+effects were written. The last frame, 5818, is at 26:10 (192.7 s); then
+the exit path.</p>
+<p>A 14th part class is compiled in but <strong>never
+scheduled</strong>: vtable 0x1056d4 (load 0x1ed10, render 0x1f4d0), a
+lofted tunnel built from <code>tunnel.3ds</code> (objects
+<code>Loft02</code>..<code>Loft10</code>, <code>side</code>,
+<code>ws_top</code>/<code>ws_bottom</code>/<code>ws_back</code> 00-04)
+with textures <code>tuntex01-04.png</code> and
+<code>s_top/s_bottom/s_back[12].png</code>. None of these files is in
+<code>KKOWBOY.DAT</code> (only <code>tuntex2r/3r</code>, used by part
+9), so it was cut before release. <code>ringtex.png</code> and
+<code>sintop01.png</code> are in the DAT but no string in the code names
+them.</p>
+<h2 id="3-the-library-under-the-parts">3. The library under the
+parts</h2>
+<p>The C++ type names left in the binary describe it well:
+<code>image</code>, <code>image8</code>, <code>image8a</code>,
+<code>image32</code>, <code>mipmap32</code>, <code>gradient</code> (2D);
+<code>vertex</code>, <code>face</code>, <code>object</code>,
+<code>scene</code>, <code>bsp_object</code>, <code>key</code> (3D);
+<code>spline_point</code>, <code>spline_line</code>,
+<code>spline_line_point</code>, <code>spline_lines_3d</code>,
+<code>hairspline</code>, <code>moving_point</code>,
+<code>metaball</code>, <code>intersection</code> (per-effect helpers);
+<code>libsystem</code> / <code>dossystem</code> (the platform layer: DOS
+here, DirectX in <code>KKOWBOYW.EXE</code>). Pieces used across
+parts:</p>
+<ul>
+<li><strong>Paletted pictures expanded every frame.</strong> Most
+full-screen backgrounds are 8-bit PNGs (<code>glenzb</code>,
+<code>circ*</code>, <code>abc8*</code>, <code>kkbback</code>,
+<code>coloursp</code>, <code>endscr</code>) kept as <code>image8</code>
++ palette; 0x3aa20 builds a 256-entry 32-bit palette on the stack and
+expands the picture into the surface with one lookup per pixel. That
+makes pre-rendered loops cheap: part 5 copies the next of eight frames
+into its background image on cues, part 8 cycles ten frames.</li>
+<li><strong>Sprites with alpha</strong> (0x372c0: image, x, y, float
+alpha, blend function by pointer): logos, credits, the side panels, the
+four boxes.</li>
+<li><strong>Brightness</strong> (0x39f00, asm write-up 4): every
+fade-in/out scales the whole surface through a 256-entry table taken
+from a precomputed 512-row multiplication table.</li>
+<li><strong>A 3D Studio engine.</strong> <code>.3DS</code> files are
+parsed by a table-driven chunk walker (asm write-up 10): meshes, mapping
+coordinates, cameras, lights and the <strong>keyframer tracks</strong>
+(position, rotation, scale), so camera paths and object motion can be
+authored in 3D Studio and replayed (part 9 renders through the scene's
+active camera, 0x3ebc0); other parts build their matrices in code (part
+5, below). Which part uses which tracks was not catalogued. Matrices are
+4x4 float (0x43ae0 identity, 0x43b50 multiply, 0x43c10/0x43cb0/0x43d50
+rotations about x/y/z, 0x43e70 translation, 0x44180 inverse). Faces go
+through a 4096-bucket depth sort and are drawn by virtual
+<code>draw()</code> methods, one class per face type (the routines
+between 0x44320 and 0x49720; not analysed one by one).</li>
+<li><strong>Antialiased lines</strong> (Wu's algorithm, 0x49950 clip +
+0x49830/0x498c0 inner loops) that <strong>add or subtract</strong> a
+colour with saturation, and <strong>antialiased curves</strong>
+(Catmull-Rom/Hermite, 0x36550 -&gt; 0x361f0 -&gt; 0x36b26) plotted as
+2x2 additive splats. Wireframe overlays are drawn with these on top of
+the shaded faces: black edges (subtract) in parts 6, 11 and 13, white
+lines (add) in parts 7 and 10.</li>
+</ul>
+<h2 id="4-part-by-part">4. Part by part</h2>
+<h3 id="41-logo-16---256-s-a-halftone-k-and-light-rays">4.1 Logo (1.6 -
+25.6 s): a halftone K and light rays</h3>
+<p><img src="figures/logo.png" alt="logo" /></p>
+<p><em>Figure: the mask <code>rast.png</code> (a K in a ring), frame
+200, and a x4 zoom of its lower left where the discs are
+visible.</em></p>
+<p>This part works in 8 bits. Per frame (0x30f30, frame index
+<code>n = chop(0.3 * (t - t0))</code>, i.e. 30 steps per second):</p>
+<ol type="1">
+<li>Clear an 8-bit 512x256 buffer (0x7aea60).</li>
+<li>Rotate a set of <strong>9216 points</strong> (0x7e1a60; 96x96,
+presumably a grid) by an angle <code>0.0045 n</code> (matrix built by
+0x2fff0), push them to a camera distance
+<code>z = 2510 + 2500 sin(0.000448 m + 4.6158)</code>
+(<code>m = 10 n + 540</code>; clamped at 10), so the grid swings from
+very close to far away, and project them (<code>x*256/z + 256</code>,
+<code>y*256/z + 128</code>).</li>
+<li>For each point that lands on screen, read the mask
+<code>rast[sy][sx]</code> and scale it by <code>k</code>, where
+<code>k</code> is <code>1/350</code> of the on-screen distance between
+the first two points (computed after the loop, so it lags one frame). If
+the result exceeds 0.7, stamp an <strong>antialiased disc of that
+radius</strong> (0x30590) with a max blend. The K is thus drawn as a
+<strong>halftone of dots on a rotating 3D grid</strong>: big merged dots
+when the grid is close (the white sun of the first seconds), small
+separate ones when it is far.</li>
+<li><strong>Radial blur</strong> in place towards a centre that wanders
+on sines (<code>256 + 100 sin(m/(120 pi'))</code>,
+<code>128 + 70 sin(m/(90 pi'))</code> with <code>m = 10 n + 540</code>
+and <code>pi' = 3.1415</code>), each pixel = 15/16 of a bilinear sample
+nearer the centre + 1/16 of its old value (asm write-up 6). This turns
+the dots into the beams around the K.</li>
+<li>Expand through a 256-entry palette into the 32-bit surface.</li>
+</ol>
+<p>Then the orange <code>KKOWBOY</code> logo (<code>kklogoo.png</code>,
+at 94,34) fades in with alpha <code>clamp((t - t0 - 700) * 0.002)</code>
+(from 7 s to 12 s into the part), and on the cue 04:20 the whole picture
+fades to black over 1.67 s (<code>1 - (t - t_cue) * 0.006</code> through
+the brightness scaler).</p>
+<h3 id="42-purple--blasphemy-256---415-s">4.2 "purple + blasphemy" (25.6
+- 41.5 s)</h3>
+<p>The group names on a dark teal background with a black swirl.
+<code>os1.png</code> ("purp"), <code>os2.png</code> (the swirl with the
+middle of the line) and <code>os3.png</code> ("asphemy") are three alpha
+sprites (three calls to 0x372c0). The part's helper class is
+<code>moving_point</code> and its <code>event</code> reacts to six
+positions in pairs (05:10/05:34, 06:10/06:30, 07:10/07:32), so the
+pieces are moved on cues <em>(the motion itself was not decoded)</em>.
+It also calls the curve drawer (0x36550) and the 3D matrix code; what
+those draw was not identified.</p>
+<h3 id="43-part-3-415---523-s-an-almost-black-part">4.3 Part 3 (41.5 -
+52.3 s): an almost black part</h3>
+<p>Render 0x29bb0, helper classes <code>spline_point</code> and
+<code>image32</code>, cues 08:10/08:20/08:30 (each calls the x-rotation
+0x43c10). It renders into a smaller image32 and <strong>doubles
+it</strong> to 512x256 with packed averages (0x298f0, asm write-up 9).
+In the golden run, and therefore in the port, these ~240 frames are
+nearly black: dark green shapes, no channel above 62/255, about 11
+distinct colours per frame. Whether a real PC shows something brighter
+here (an uninitialised value, a dependency on the "No Sound" device) was
+<strong>not investigated</strong>.</p>
+<h3 id="44-objekkt--glenz-523---626-s">4.4 objekkt / glenz (52.3 - 62.6
+s)</h3>
+<p>Background: the 8-bit picture <code>glenzb.png</code> (a dimensioned
+blueprint, "3.9000 m", "22.0000 m"), expanded by 0x3aa20. On it, the 3DS
+object <code>objekkt.3ds</code> (object <code>Hedra01</code>) drawn
+translucently as a stack of glowing orange layers <em>(from the
+picture)</em>. The part object (0x782ae8) keeps a palette ramp (fields
++0x14/+0x1c, <code>re/NOTES.md</code> Session 10) that its
+<code>event</code> handler 0x2faf0 restarts on nine cues (0a:0a ...
+0b:30), the flashes on the beat. This is the part where the x87 starts
+running with <strong>round-up</strong> rounding (frame 1290), and the
+first in which an extended-precision compare decided which script entry
+ran in which frame (README).</p>
+<h3 id="45-circ-frames--amokk2-626---728-s">4.5 circ frames + amokk2
+(62.6 - 72.8 s)</h3>
+<p><img src="figures/backgrounds.png"
+alt="pre-rendered backgrounds" /></p>
+<p><em>Figure: four of the 8-bit backgrounds next to frames that use
+them: <code>circ0000</code> (part 5), <code>abc80000</code> (part 8),
+<code>glenzb</code> (part 4), <code>kkbback</code> (part 7).</em></p>
+<p>The "3d kkowboy" rings are <strong>pre-rendered</strong>: eight
+512x256 8-bit frames <code>circ0000</code>..<code>circ0070</code>
+(loaded by <code>preload</code>, 0x2c7b0). The <code>event</code>
+handler (0x2cfb0) steps to the next frame (mod 8) and copies it into the
+background image (0x34610, the image copy) on 16 cues, rows x4 and xa of
+every 16-row block from 0c:14 to 0e:0a: the rings advance with the
+music, not with time. Over them, <code>amokk2.3ds</code> (three objects)
+is rotated by <code>t * 0.004</code> about y and <code>t * 0.002</code>
+about x, and each object is <strong>spherified</strong> every frame
+(0x2c6e0, from an untouched copy): every vertex at radius <code>r</code>
+is moved to radius <code>40 + (r - 40) * s</code>, with
+<code>s_i = 0.8 + 0.4 sin(0.016 t + phi_i) + kick</code>
+(<code>phi</code> = 0, -0.5, -1) and
+<code>kick = -0.4 * pow(0.5, (t - t_cue) * 0.038)</code>: each cue
+squeezes the objects towards a sphere, recovering with a half-life of
+0.26 s. On the x4 cues the objects also step by -10 units along one axis
+(0x77691c). <code>cldsmap2.png</code> (a blue cloud, 256x256) is loaded
+by the same part, presumably as the object's environment map <em>(not
+traced)</em>.</p>
+<h3 id="46-thingie3-728---795-s">4.6 thingie3 (72.8 - 79.5 s)</h3>
+<p>An orange spiky object (<code>thingie3.3ds</code>,
+<code>Hedra01</code>/<code>Hedra02</code>), flat-shaded, with all its
+edges drawn on top as <strong>black antialiased lines</strong>: the
+setup (0x2ebd0) stores the subtracting Wu loop 0x498c0 in the line
+function pointer and builds its colour table (0x49720). Background: the
+8-bit picture <code>coloursp.png</code> plus <code>clrtext.png</code>, a
+12x6246 strip of rotated text about colorimetry ("the science of
+colorimetry. In 1931, the Co..."), running up the left edge. Single cue,
+0f:0a.</p>
+<h3 id="47-kkowballs-795---954-s-metaball-contours">4.7 kkowballs (79.5
+- 95.4 s): metaball contours</h3>
+<p>Classes <code>metaball</code> and <code>intersection</code>. The
+field of a few moving metaballs is sampled on a 2D grid (cells of 56
+bytes, 26 per row) and the iso-line is extracted by <strong>marching
+squares</strong> (0x2a780, table at 0x1061f8, asm write-up 8). The
+segments are then joined into <strong>smooth curves</strong> (0x2af00:
+Hermite segments with tangents from the neighbouring segments) and
+plotted with additive 2x2 splats (0x36b26). The picture shows two
+families of rings crossing like a wire mesh, so the field is evidently
+sliced in more than one direction (two calls to 0x2a780 in 0x2b210; the
+slicing geometry was not decoded). Background <code>kkbback.png</code>
+(blurred vertical stripes), <code>kkbbot.png</code> (the orange
+"kkowballs" bar) and <code>kkbtop.png</code>. 16 live cues between 10:12
+and 12:3a.</p>
+<h3 id="48-greetings-954---1205-s">4.8 Greetings (95.4 - 120.5 s)</h3>
+<p>Background: ten pre-rendered 8-bit frames of a magenta tunnel,
+<code>abc80000</code>..<code>abc80018</code> (presumably every other
+frame of a 20-frame render), cycled <em>(from the picture)</em>. On top,
+the greetings are written in large letters from <code>Font.png</code>
+(3165x142, a proportional font strip), each word bent and rotated across
+the screen <em>(from the picture)</em>; the list is the string at
+0x1017ad: fudge, prone, sublogic, acme, voxpod, litewerx, tbl, jello,
+inf, universe, quad, suburban, impact, qubla, trauma, rebels,
+distortion, cncd, tpolm, eclipse, astroidea, badsector, spaceballs,
+endzeit, spinningkids, swamp, xtatic, soopadoopa, scoopex, tesko, static
+bytes, orange, goof, exmortis, exceed, summer encounter organizers. The
+frame of the screen is three alpha sprites: <code>topleft.png</code>
+("part = sin(greetings i++); 20 goto 10;"), <code>botleft.png</code>,
+<code>right.png</code>. Eight cues from 13:12 to 17:0a.</p>
+<h3 id="49-soejler-1205---1307-s-a-3ds-set">4.9 Soejler (120.5 - 130.7
+s): a 3DS set</h3>
+<p><code>soejler.3ds</code> (Danish <em>søjler</em>, pillars): objects
+<code>pill01</code>, <code>pill02</code>, <code>pille01</code>,
+<code>arc01</code>, <code>arc04</code>, <code>rundtom01/02</code>,
+<code>tag01</code> (roof), <code>gulv01</code> (floor), looked up by
+name (0x3e520) and rendered with the scene's active camera (0x3ebc0),
+whose path presumably comes from the file's keyframer. Textures
+<code>stef.png</code> (orange/magenta K triangles),
+<code>tuntex2r/3r.png</code> (the same motif) and the environment map
+<code>stefenv.png</code>. <code>pillds4.png</code> (a gear drawing with
+"kkotti") is laid over the scene as an alpha sprite. The cue 19:34
+starts the fade-out (0x39f00).</p>
+<h3 id="410-four-boxes-1307---1410-s">4.10 Four boxes (130.7 - 141.0
+s)</h3>
+<p>Four 141x141 alpha sprites <code>spiral1-4.png</code> ("kk", "ow",
+"bo", "y", each with a waveform) light up on the beat: the
+<code>event</code> handler records the time of each cue (rows x2 and xa,
+i.e. every 8 rows) and the box alpha is
+<code>0.2 + k_i * pow(0.5, (t - t_i) * 0.1)</code> (0x289d1), i.e. it
+<strong>halves every 0.1 s</strong> after the cue. This is the
+<code>pow</code> call whose integer-exponent test broke the port (asm
+write-up 12). Behind the boxes: 3D spline lines
+(<code>spline_lines_3d</code>, <code>spline_line</code>,
+<code>spline_line_point</code>) drawn with the <strong>additive</strong>
+Wu loop (the setup 0x27fb0 stores 0x49830), the white spokes; the
+magenta/yellow arcs and the cone are drawn with the scene code <em>(not
+traced in detail)</em>.</p>
+<h3 id="411-hair-tunnel-1410---1563-s">4.11 Hair tunnel (141.0 - 156.3
+s)</h3>
+<p>A dark blue tunnel of hexagonal cells, a bright flare sprite
+(<code>oraflare.png</code>) moving through it, and, from about 147 s, an
+orange ribbon (<code>hair.3ds</code>, objects
+<code>Tube01</code>/<code>Tube02</code>) bending through the scene
+<em>(from the picture)</em>. The ribbon's edges are black antialiased
+lines (the setup 0x2d870 stores the subtracting loop 0x498c0). Cues
+1d:0a, 1e:00, 1e:0a.</p>
+<h3 id="412-blur-tunnel-and-credits-1563---1769-s">4.12 Blur tunnel and
+credits (156.3 - 176.9 s)</h3>
+<p><img src="figures/blurtunnel.png" alt="blur tunnel" /></p>
+<p><em>Figure: <code>indi.png</code> (256x256, coloured squares) and
+three frames of the part.</em></p>
+<p>A textured tunnel (<code>indi.png</code>, presumably) is rendered and
+then <strong>radially blurred in place, in truecolour</strong>: bilinear
+taps toward a centre weighted 15/16 plus 1/16 of the old pixel, the
+three channels computed in one x87 dot product by packing a pixel into a
+double's mantissa (0x31470/0x31898, asm write-up 1). The result is the
+long coloured streaks. Credits: <code>credits1.png</code> (slyde ::
+code, vipa :: code, md :: music, byter :: 3d, thorsten :: 3d / graphics,
+mads :: graphics) and the <code>kkowboy</code> strip
+<code>credits2.png</code>. Cues 20:0a and 21:0a.</p>
+<h3 id="413-rings-and-end-screen-1769---1927-s">4.13 Rings and end
+screen (176.9 - 192.7 s)</h3>
+<p>Blue and orange ring segments (<code>slidein.3ds</code>) spinning and
+sliding into each other, with black antialiased edges (the subtracting
+loop is installed at 0x1e127), then the end picture
+<code>endscr.png</code> (a grey K with dotted lines) and a fade through
+the brightness scaler. The demo's last frame is 5818; the next script
+entry is the terminator.</p>
+<h2 id="5-assets">5. Assets</h2>
+<p><img src="figures/assets.png" alt="assets" /></p>
+<p><em>Figure: the 2D assets of <code>KKOWBOY.DAT</code> (extracted by
+<code>re/extract_dat.py</code>: the payload is XORed with 0x2a, followed
+by a directory of 21-byte entries). P = 8-bit paletted, RGBA/LA = with
+alpha.</em></p>
+<table>
+<thead>
+<tr>
+<th>file</th>
+<th>size, format</th>
+<th>used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>loading.png</code></td>
+<td>512x384 P</td>
+<td>loading screen</td>
+</tr>
+<tr>
+<td><code>kklogoo.png</code>, <code>rast.png</code></td>
+<td>443x82 RGBA, 512x256 L</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>os1-3.png</code></td>
+<td>LA</td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>objekkt.3ds</code>, <code>glenzb.png</code></td>
+<td>3DS, 512x256 P</td>
+<td>4</td>
+</tr>
+<tr>
+<td><code>circ0000-0070.png</code>, <code>cldsmap2.png</code>,
+<code>amokk2.3ds</code></td>
+<td>8 x 512x256 P, 256x256 RGB, 3DS</td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>thingie3.3ds</code>, <code>coloursp.png</code>,
+<code>clrtext.png</code></td>
+<td>3DS, 512x256 P, 12x6246 L</td>
+<td>6</td>
+</tr>
+<tr>
+<td><code>kkbback.png</code>, <code>kkbtop.png</code>,
+<code>kkbbot.png</code></td>
+<td>512x256 P, RGBA</td>
+<td>7</td>
+</tr>
+<tr>
+<td><code>abc80000-18.png</code>, <code>Font.png</code>,
+<code>topleft/botleft/right.png</code></td>
+<td>10 x 512x256 P, 3165x142 L, RGBA</td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>soejler.3ds</code>,
+<code>stefenv/stef/tuntex2r/tuntex3r.png</code>,
+<code>pillds4.png</code></td>
+<td>3DS, RGB, RGBA</td>
+<td>9</td>
+</tr>
+<tr>
+<td><code>spiral1-4.png</code></td>
+<td>141x141 RGBA</td>
+<td>10</td>
+</tr>
+<tr>
+<td><code>hair.3ds</code>, <code>oraflare.png</code></td>
+<td>3DS, 128x128 RGB</td>
+<td>11</td>
+</tr>
+<tr>
+<td><code>credits1/2.png</code>, <code>indi.png</code></td>
+<td>RGBA, 256x256 RGB</td>
+<td>12</td>
+</tr>
+<tr>
+<td><code>slidein.3ds</code>, <code>endscr.png</code></td>
+<td>3DS, 512x256 P</td>
+<td>13</td>
+</tr>
+<tr>
+<td><code>ringtex.png</code>, <code>sintop01.png</code></td>
+<td>128x128 RGB, 512x256 RGBA</td>
+<td>not referenced by name in the code</td>
+</tr>
+</tbody>
+</table>
+<p>Before the show, the loader also runs a long CPU-bound precalculation
+(0x54af0..0x54b32, ~4.5 G instructions under emulation,
+<code>re/NOTES.md</code>, "Timer / MIDAS findings"); what it computes
+was not identified.</p>
+<h2 id="6-how-it-was-reverse-engineered">6. How it was reverse
+engineered</h2>
+<p>Short version (the long one is <code>re/NOTES.md</code>): the EXE was
+unpacked by running its own PMODE/W stub under Unicorn; the program was
+then run under an emulated DOS/DPMI/VBE with a virtual 70 Hz timer and
+MIDAS's "No Sound" device, and every 512x256 frame was captured at the
+flip ("golden" frames). The part table above was read from the post-init
+memory snapshot (<code>ds:0x10bd3c</code>), the asset names from the
+load functions' string references, and the per-part details from the
+disassembly. The port itself is not a re-implementation of these effects
+but a static recompilation of the whole program to JavaScript, compared
+byte for byte with the golden frames (all frames from 3 to 5818
+identical); see the README and the last section of the asm write-up for
+what that took.</p>
+</body>
+</html>

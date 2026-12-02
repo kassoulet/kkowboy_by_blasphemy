@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KKOWBOY - how it was ported</title>
+<meta name="description" content="How KKOWBOY.EXE was unpacked, emulated under Unicorn, statically recompiled from x86 to JavaScript and made bit-exact, x87 included.">
+<link rel="stylesheet" href="site.css">
+</head><body>
+<nav class="site"><span class="brand">KKOWBOY</span><a href="index.html">Player</a><a href="about.html">The demo</a><a class="on" href="porting.html">How it was ported</a><a href="writeups/WRITEUP-effects.html">Effects write-up</a><a href="writeups/WRITEUP-asm.html">Asm write-up</a><a href="https://github.com/kassoulet/kkowboy_by_blasphemy">Source</a></nav>
+<main class="doc">
+<h1>How it was ported</h1>
+<p class="lead">No effect was rewritten by hand. The original machine code runs in the browser, translated to JavaScript, and every frame is checked byte for byte against the original running in an emulator.</p>
+
+<div class="flow" aria-label="pipeline">
+<div class="row"><span class="box"><b>KKOWBOY.EXE</b> PMODE/W + Watcom</span><span class="arr">&rarr; run its own stub under Unicorn &rarr;</span><span class="box"><b>clean image</b> 64 MB dump</span></div>
+<div class="row"><span class="box"><b>clean image</b></span><span class="arr">&rarr; Unicorn + DOS/DPMI/VESA stubs, 70 Hz ticks, flip hook &rarr;</span><span class="box"><b>golden frames</b> 5818 x 512x256</span></div>
+<div class="row"><span class="box"><b>snapshot</b> after loading</span><span class="arr">&rarr; objdump listing &rarr; x86js.py &rarr;</span><span class="box"><b>kk.gen.mjs</b> recompiled JS</span><span class="arr">+</span><span class="box"><b>x86rt.mjs</b> flat memory, x87</span></div>
+<div class="row"><span class="box"><b>recompiled frames</b></span><span class="arr">&harr; byte diff &harr;</span><span class="box"><b>golden frames</b></span><span class="arr">&rarr; 0 bytes from frame 3 to 5818</span></div>
+</div>
+
+<p>The long-form log of every step, dead end included, is <a href="https://github.com/kassoulet/kkowboy_by_blasphemy/blob/main/re/NOTES.md"><code>re/NOTES.md</code></a>; the <a href="writeups/WRITEUP-effects.html">effects</a> and <a href="writeups/WRITEUP-asm.html">asm</a> write-ups describe what the code does. This page is the overview.</p>
+
+<h2 id="unpack">1. Unpacking</h2>
+<p><code>KKOWBOY.EXE</code> is an MZ stub carrying the PMODE/W 1.33 DOS extender, which loads and relocates the real 32-bit Watcom program. Rather than reimplementing the loader, the stub itself is run under <a href="https://www.unicorn-engine.org/">Unicorn</a> (the CPU emulator from QEMU, driven from Python) with just enough DOS and DPMI emulated, and stopped at the program's entry point (0x5ab60, Watcom's <code>_cstart</code>). The whole memory is dumped there: a flat 32-bit image at 0x10000..0x10b000 with code, data and the C runtime, ready to run again.</p>
+
+<h2 id="emulate">2. Running the original in an emulator</h2>
+<p>From that clean image, the demo is run under Unicorn with stub implementations of everything outside the CPU: DOS file I/O (to read <code>KKOWBOY.DAT</code> and the module), DPMI memory, the VESA BIOS, the PC timer interrupt. MIDAS gets "No Sound" by feeding its manual setup menu the right keys, which keeps the music player code running without a sound card. Getting the first picture took a few emulation bugs to find:</p>
+<ul>
+<li><b>DOS memory inside the program.</b> The stub handed out DOS memory blocks at 0x60000, inside the program image: they overwrote the MIDAS XM player, which crashed at its first timer tick.</li>
+<li><b>DOS/4G vector calls.</b> MIDAS installs its timer handler through the extender's "get/set protected-mode vector" calls, which the stub mistook for the plain DOS ones.</li>
+<li><b>A pitch of 1.</b> The demo never reads the scanline length from the VESA mode info: it asks VBE function 4F06. The stub did not answer it, so the screen pitch stayed at 1 and every line of the 512x256 picture landed one byte after the previous one: a 2 KB smear at the top of an otherwise empty screen.</li>
+</ul>
+<p>With those fixed, the demo loads (about 4.7 billion instructions of precalculation), picks the 640x480x24 VESA mode and draws.</p>
+
+<h2 id="golden">3. Golden frames, flip-locked</h2>
+<p>A hook on the surface blit (the routine that copies the finished 512x256 frame to the screen) records the 512x256 window exactly once per frame. Those "golden" frames are what the port must reproduce: <code>u32 length + zlib(512x256x3)</code> records, about 40 KB per frame.</p>
+<p>The first captures delivered the 70 Hz timer interrupt every N emulated instructions, like a real PC, so ticks landed in the middle of rendering. That turned out to be a problem: the interrupt writes state (the time ring, the script position) that decides which script entries run, and a tick landing a few instructions earlier or later changed which frame a palette change appeared in. Such timing is not reproducible by a translation that does not count instructions, and it is not even well defined on real hardware.</p>
+<p>So the golden was re-captured <b>flip-locked</b>: the number of timer ticks of each frame is taken from the first run (a table of 5820 frames), and all the ticks of frame <i>k</i> are delivered at once, when frame <i>k</i> first reaches its wait-for-next-tick loop. The recompile applies exactly the same rule, so the two runs see the same inputs at the same points without any instruction counting. The price is honesty about what the golden is: it is the demo's output for that schedule, not what a real PC would show with ticks arriving mid-render.</p>
+<p>One more wrinkle at the end: from frame 5552 the tick table says 0 ticks, and the wait loop would spin forever. Both the emulator and the player then "borrow" one tick after 1000 spins of the wait loop and take it from the next frame's count. The final golden (<code>run4</code>) is frames 0-5000 of the flip-locked capture plus frames 5001-5818 captured from a frame-5000 emulator checkpoint with the borrow rule; the overlap 5001-5551 is identical to the first capture.</p>
+
+<h2 id="recompile">4. Static recompilation, x86 to JavaScript</h2>
+<p>The demo is a 3D engine plus many software effects in C++ and x87 code; porting each effect by hand to an exact result would be long. Instead, the program code (0x10000-0x78000: the demo, the Watcom C library, MIDAS, libpng) is disassembled with objdump and translated by <code>re/rc/x86js.py</code> into one JavaScript module, about two thousand functions. Each original function becomes a JavaScript function whose body is a <code>switch</code> over the instruction address, one <code>case</code> per instruction, falling through to the next, so that any jump target (and any resume point) can be entered directly. Registers are JavaScript variables, memory is one flat buffer with the same addresses as the original, the linear framebuffer included.</p>
+<p>An excerpt of the generated code, the start of the antialiased line's inner loop, which subtracts an intensity from three packed 8-bit channels at once with a saturation trick:</p>
+<pre><code>case 0x498e5:/*mov eax,DWORD PTR [edi+esi*1]*/ eax=(rd32((edi+(esi*1)|0)))|0;
+case 0x498e8:/*and eax,0xfefeff*/ a_=(eax)&gt;&gt;&gt;0;b_=(16711423)&gt;&gt;&gt;0;t=(a_&amp;b_)|0;eax=(t)|0;
+case 0x498ed:/*sub eax,DWORD PTR [ecx*4+0x0]*/ a_=(eax)&gt;&gt;&gt;0;b_=(rd32(((ecx*4)+0x0|0)))&gt;&gt;&gt;0;q_=a_-b_-0;t=q_|0;eax=(t)|0;
+case 0x498f4:/*mov ebx,eax*/ ebx=(eax)|0;
+case 0x498f6:/*and eax,0x1010100*/ a_=(eax)&gt;&gt;&gt;0;b_=(16843008)&gt;&gt;&gt;0;t=(a_&amp;b_)|0;eax=(t)|0;
+case 0x498fb:/*mov edx,eax*/ edx=(eax)|0;
+case 0x498fd:/*shr eax,0x7*/ a_=(eax);t=(a_&gt;&gt;&gt;7)|0;eax=(t)|0;</code></pre>
+<p>What makes it practical:</p>
+<ul>
+<li><b>Start after loading.</b> The JavaScript does not run the loader, the PNG decoding or the precalculation: it starts from a <b>snapshot</b> of the emulator's memory and registers taken at the return of the first frame's blit (the non-zero 4 KB pages, about 3.5 MB compressed). Everything after that point runs as recompiled code: the script, the 3D engine, the texture samplers, the surface and VESA manager, and even the MIDAS XM player with its "no sound" device.</li>
+<li><b>Very few natives.</b> Only the keyboard test and read (always "no key"), the interrupt handler's segment reload, and the DOS date/time calls are replaced. For speed, a handful of hot inner loops (the bilinear blend at 0x3098c, the palette expansion, the 32→24-bit converter, the additive sprite splat and the per-pixel lighting loops of the late scene) are replaced by equivalent JavaScript loops that perform the same integer and x87 operations in the same order, checked bit-identical on all frames. The code generator also keeps registers and flags in local variables and fuses compare-and-branch pairs; most of the demo now renders faster than real time, the heaviest scene (around frames 4800-5400) still does not.</li>
+<li><b>Indirect calls.</b> Virtual calls and function tables jump to addresses that a linear listing does not mark as functions. The run stops on any "indirect call to a non-function", the target is added to the entry list and the module regenerated, until no such stop is left.</li>
+<li><b>Suspend and resume.</b> The recompiled calls do not push return addresses, so the call chain lives on the JavaScript stack. To stop after a frame and continue later, a special "shadow stack" build records the chain of return addresses at each frame end once; the production build resumes any frame by re-entering that chain of functions at the recorded addresses.</li>
+<li><b>Timer.</b> The 70 Hz interrupt handler is recompiled too and is called by the frame loop following the flip-locked tick table, exactly as in the golden capture.</li>
+</ul>
+
+<h2 id="x87">5. The x87, modelled closely enough to be exact</h2>
+<p>With the integer code translated, almost all the remaining differences came from floating point. JavaScript has IEEE doubles; the x87 has a precision control (24, 53 or 64-bit mantissa), four rounding modes, 80-bit registers, and transcendental instructions. In order of discovery:</p>
+<ul>
+<li><b>24-bit precision.</b> The first scenes run with control word 0 (24-bit mantissa, round to nearest): every result, square roots included, is rounded to float precision.</li>
+<li><b>Directed rounding on stores.</b> The code switches rounding to "up" and "toward zero" around <code>frndint</code>; a float store under those modes must round in that direction. Rounding to nearest gave 1-ulp differences in vertex coordinates from frame 1290.</li>
+<li><b>Transcendentals.</b> Unicorn (QEMU) computes <code>fsin</code>, <code>fcos</code>, <code>fpatan</code>, <code>f2xm1</code> and <code>fyl2x</code> with the host's C library on doubles. JavaScript's <code>Math.sin</code> and friends disagree with glibc on 3-17 % of inputs, so the runtime has its own double-double (106-bit) sin, cos, atan2, pow2 and log, correctly rounded in practice.</li>
+<li><b>64-bit mantissa, round up.</b> From frame 1290 the demo runs with control word 0xb3f: extended precision, rounding toward +infinity. Every operation must round to a 64-bit mantissa, which a double cannot hold. The runtime now models each FPU register as a <b>double-double</b> (head + tail) rounded to the 64-bit grid in the current rounding direction after each add, multiply, divide and square root (the square root with a residual correction). This mattered beyond pixels: the frame start compares an extended value on the FPU stack with a stored double to decide which script entries run, so a 1-ulp difference moved a palette change by a frame (frames 1469, 1511, 1585 on).</li>
+<li><b>Rounding the exact pair.</b> Float stores, <code>fist</code>/<code>fistp</code> and <code>frndint</code> must round the exact value head + tail, not the head. Two cases made it obvious. Frame 1938: a float32 store of a line slope under round-up, where the head alone was exactly a float32 value but the tail was positive, so the true result is the next float up (one pixel of an antialiased line). Frames 3822-4120: Watcom's <code>pow</code> checks whether the exponent is an integer with <code>frndint</code>; the exponent is 20 &times; 0.1 = 2 + 1.1e-17 in extended precision, which under round-up rounds to 3, not 2, so <code>pow(0.5, x)</code> takes its logarithm path and gives 0.25; rounding the head alone took the integer path and gave 0.125, and one of the four boxes got the wrong transparency.</li>
+</ul>
+<p>With pair rounding, every frame from 3 to the end matches.</p>
+
+<h2 id="seek">6. Pause, seek and the player</h2>
+<p>The demo is <b>not</b> a pure function of time: its 3D scenes and palette objects accumulate state from frame to frame, so a frame is only exact as the result of the whole fixed schedule from the start. Seeking therefore uses <b>checkpoints</b>: every 100 frames the memory pages that differ from the snapshot, plus the registers, the x87 state and the runtime state, were saved once (65 MB in total, generated offline). A seek loads the nearest checkpoint before the target and steps forward to it, so a jump costs up to 99 frames of computation, and the frame shown is still the exact one.</p>
+<p>The frames are computed in a Web Worker, ahead of the music. The music is the original <code>KKOWBOY.XM</code> played by libopenmpt; the frame shown at music time <i>t</i> is the one whose tick count matches, with time = ticks / 70 + 1.6 s, an offset fitted to the music positions the demo recorded (approximate, not derived). When the worker has not yet computed the frame due, the player keeps the previous picture and shows "computing..." under it until it catches up. How often that happens depends on the machine and on the scene.</p>
+
+<h2 id="results">7. Results and limits</h2>
+<table><tr><th>frames</th><th>status (512x256 window vs the Unicorn golden <code>run4</code>)</th></tr>
+<tr><td>3 .. 5818</td><td><b>exact</b>, 0 differing bytes: every frame to the end of the demo (then the exit path)</td></tr>
+<tr><td>1, 2</td><td>differ (~100 k bytes): an emulator artefact (an uninitialised stack read), not reproduced</td></tr></table>
+<p>Frames 1 and 2 are believed to be wrong in the <i>golden</i>: memory and control flow at the start of frame 1 are identical in both runs and the render reads no interrupt state, so the emulator's own interrupt frame landing on stack slots that the first scene later reads uninitialised is the likely cause. This has not been verified on real hardware. Other honest limits:</p>
+<ul>
+<li>The golden is flip-locked (section 3): exact for that tick schedule, not a record of real-PC timing.</li>
+<li>The double-double libm agrees with glibc except on rare inputs; none of the demo's frames hit one.</li>
+<li>The picture-to-music mapping is fitted (an offset), and the sound comes from libopenmpt, not from the recompiled MIDAS player, so the audio is not bit-exact and was not compared.</li>
+<li>Only the DOS executable is ported; the Windows build and the command-line options (hicolor, buffering modes) are not.</li>
+</ul>
+
+<h2 id="tools">The tools</h2>
+<p>All in the <a href="https://github.com/kassoulet/kkowboy_by_blasphemy">repository</a>: <code>re/unpack_*.py</code> (unpacking), <code>re/emucore.py</code> (DOS/DPMI/VESA stubs for Unicorn), <code>re/gold3.py</code> and <code>re/regprobe.py</code> (flip-locked golden capture, probes and emulator checkpoints), <code>re/rc/x86js.py</code> + <code>gen.sh</code> (the recompiler), <code>re/rc/js/x86rt.mjs</code> and <code>libm.mjs</code> (the runtime and the x87 model), <code>re/rc/chk.mjs</code> (the frame-by-frame comparison), <code>mkck.mjs</code> + <code>mkweb.sh</code> (checkpoints and the web build).</p>
+</main>
+<footer class="site"><a href="index.html">Back to the player</a> - <a href="about.html">The original demo</a></footer>
+</body></html>

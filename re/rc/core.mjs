@@ -8,7 +8,8 @@ export function createCore(R, G, ticks) {
   let baseJ, baseBin, K = 1, first = true, inj = false, onFrame = null, suspend = true, idx = 0, chain = null;
   const isr = () => { const r = G.getRegs(); G.setRegs({ ...r, esp: (r.esp - 12) | 0 }); G.FN[0x4e568](); };
   R.H.inp = () => 0; R.H.out = () => {};
-  R.H.ind = a => { const f = G.FN[a]; if (!f) throw new Error('ind to non-function 0x' + a.toString(16)); f(); };
+  const FA = []; for (const k in G.FN) FA[+k] = G.FN[k]; for (let i = 0; i < FA.length; i++) if (!FA[i]) FA[i] = null;   // dense table: G.FN (sparse integer keys) is a slow dictionary lookup
+  R.H.ind = a => { const f = a >= 0 && a < FA.length ? FA[a] : null; if (!f) throw new Error('ind to non-function 0x' + a.toString(16)); f(); };
   let spin = 0;
   let debt = 0;   // a frame whose table count is 0 (frame 5552) would wait forever: after 1000 spins one ISR is borrowed from the next frame
   R.H.tick = () => { if (inj) { if (++spin === 1000) { isr(); debt++; } if (spin > 2e6) throw new Error('spin in the frame wait loop 0x1d450 at frame ' + K); return; } spin = 0; inj = true; let nt = ticks[K] - ticks[K - 1]; const p = Math.min(nt, debt); nt -= p; debt -= p; for (let i = 0; i < nt; i++) isr(); };   // the ticks that arrive while frame K renders
