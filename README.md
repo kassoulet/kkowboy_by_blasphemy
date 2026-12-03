@@ -1,5 +1,7 @@
 # kkowboy (Blasphemy & Purple) - reverse engineering + bit-exact web port
 
+> **Work in progress:** the web player still runs a *mechanical translation* of the original machine code (static recompile, one JS line per x86 instruction), which is not a real port. A readable JavaScript port, effect by effect, is being written and will replace it; the recompile stays in `re/` only as a reference to diff the port against.
+
 DOS demo `KKOWBOY.EXE` (PMODE/W, Watcom C++, x87, MIDAS XM player, 512x256 frames). The 512x256 window sits in a 640x480x24 VBE mode (mode 0x112, pitch 1920, window at x 64, y 112), displayed here with **square pixels (2:1, 512x256)**, an explicit exception to the 4:3 default for DOS demos. The LFB is B,G,R in memory (red mask at bit 16), so the player swaps channels when drawing. The originals (EXE, DAT, XM, ...) are untracked and untouched.
 
 Approach: no hand port. The unpacked image is statically recompiled to JS (`re/rc/x86js.py` -> `re/rc/js/kk.gen.mjs`, git-ignored, regenerate with `re/rc/gen.sh`) on a flat-memory x87 runtime (`re/rc/js/x86rt.mjs`, `libm.mjs`). The result is compared with "golden" frames captured from the original under Unicorn (`re/golden/run2`, git-ignored). Long-form log: `re/NOTES.md`.

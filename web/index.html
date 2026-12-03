@@ -20,6 +20,8 @@ p.k{max-width:900px;opacity:.75;text-align:center;margin:0 16px 8px}:root:fullsc
 </style></head><body>
 <nav class="site"><span class="brand">kkowboy</span><a class="on" href="index.html">Player</a><a href="about.html">The demo</a><a href="porting.html">How it was ported</a><a href="writeups/WRITEUP-effects.html">Effects write-up</a><a href="writeups/WRITEUP-asm.html">Asm write-up</a><a href="https://github.com/kassoulet/kkowboy_by_blasphemy">Source</a></nav>
 <header class="top"><h1>kkowboy</h1><small>Blasphemy &amp; Purple - 1998 - DOS demo - every frame is computed live in your browser by a static recompile of the original KKOWBOY.EXE (512x256, square pixels), music by libopenmpt</small></header>
+<p class="wip" style="border:1px solid #c90;padding:.5em .8em;margin:.8em 0"><b>Work in progress:</b> this player still runs a <i>mechanical translation</i> of the original machine code (one line of JavaScript per x86 instruction), not a real port. A readable JavaScript port, effect by effect, is being written and will replace it; the translation is kept only as a reference to check the port against.</p>
+
 <div id="stage"><canvas id="c" width="512" height="256"></canvas><div id="go">Loading...</div></div>
 <div id="bar"><button id="pp" title="Space">Play</button><button id="b10">-10s</button><input id="seek" type="range" min="0" max="1964" step="1" value="0" aria-label="Seek"><button id="f10">+10s</button><span id="tm">0:00 / 3:16</span><button id="fs">Fullscreen</button></div>
 <p class="k" id="st"></p>
