@@ -3,9 +3,10 @@
 // and becomes an antialiased disc whose radius is that grey level times a zoom-dependent scale; the 8-bit picture then gets a
 // feedback zoom blur toward a wandering centre (the "sun rays") and goes through a grey palette to the 32-bit surface.
 // Original routines: precalc 0x30d10, frame 0x30f30, rotation matrix 0x2fff0/0x2ff10, disc 0x30590 (+ edge write 0x301e0),
-// zoom blur 0x30a90 (span loop 0x30970), render(t) 0x312d0 (+ logo 0x372c0 and fade 0x39f00: not ported yet).
+// zoom blur 0x30a90 (span loop 0x30970), render(t) 0x312d0 with the KKLOGOO.PNG fade-in (0x372c0) and the fade out (0x39f00).
 // All float arithmetic is the x87 at 24-bit precision (fpu24.js), in the original operation order.
 import * as X from '../fpu24.js';
+import { drawSprite, fade } from '../sprite.js';
 
 const W = 512, H = 256, GRID = 96, NPOINTS = GRID * GRID;
 const F = Math.fround;
@@ -13,8 +14,8 @@ const F = Math.fround;
 export class SunScene {
   // rast: Uint8Array(512*256) = RAST.PNG grey levels; start: {scale, radius: Float32Array(9216)} = the state the scene
   // carries between frames (see data/intro_state.js: the golden starts in the middle of this scene)
-  constructor(rast, start) {
-    this.rast = rast;
+  constructor(rast, logo, start) {
+    this.rast = rast; this.logo = logo;   // logo: makeSprite(KKLOGOO.PNG)
     this.pic = new Uint8Array(W * H + W + 1);   // 8-bit picture (0x7aea60), + slack for the read past the end by the palette pass
     this.palette = new Uint32Array(256);         // grey ramp (0x9a0154): i -> 0x00iiiiii
     for (let i = 0; i < 256; i++) this.palette[i] = i * 0x10101;
@@ -163,15 +164,15 @@ export class SunScene {
     this.zoomBlur(X.trunc(sunX), X.trunc(sunY), 0xfd84 - n);
   }
 
-  // render(t) of the part (0x312d0), t and t0 in 1/100 s (demo clock); fadeFrom = time of the music event 0x420 or null.
-  // Returns false when the frame needs the parts not ported yet (logo alpha > 0 or the fade).
+  // render(t) of the part (0x312d0), t and t0 in 1/100 s (demo clock); fadeFrom = time of the music event 0x420 (order 4 row 0x20)
+  // or null before it
   render(t, t0, fadeFrom, surface) {
     const d = X.sub(t, t0);
     this.drawPicture(X.trunc(X.mul(d, 0.3)));
     // grey palette to the 32-bit surface; the original loop runs over pixels 0x20000..1, so pixel 0 is never written
     for (let i = 1; i < W * H; i++) surface[i] = this.palette[this.pic[i]];
-    let alpha = X.mul(X.add(d, -700), 0.002);
-    alpha = alpha <= 0 ? 0 : alpha >= 1 ? 1 : alpha;
-    return F(alpha) === 0 && fadeFrom === null;
+    const a = X.mul(X.add(d, -700), 0.002);   // logo opacity: 0 until 7 s into the scene, 1 five seconds later
+    drawSprite(this.logo, surface, W, H, 0x22, 0x5e, a <= 0 ? 0 : a >= 1 ? 1 : a);
+    if (fadeFrom !== null) { const f = X.sub(1, X.mul(X.sub(t, fadeFrom), 0.006)); fade(surface, 0 >= f ? 0 : f); }
   }
 }
