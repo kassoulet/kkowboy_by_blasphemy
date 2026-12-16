@@ -139,3 +139,56 @@ Goal: real time (40 ms/frame) in V8 with the output unchanged. Metric: `node /tm
 - Verification: `mkck.mjs` (SHADOW build, GOLD=run4) regenerated all 58 checkpoints + chains: byte-identical to the previous ones, 5818 frames compared, 2 differing (1-2). `chk.mjs ../../web/recompile ../golden/run4 0 5830` -> 5818 frames, exact 5816, differing 2, 28 ms/frame (was ~100). `web/recompile` refreshed by mkweb.sh.
 - ms/frame warm, before -> after: 100-900 40-75 -> 12-20; 1000-1800 80-117 -> 24-31; 1900-2400 115-130 -> 30-46; 2500-4700 58-93 -> 15-34; 4800 224 -> 62; 4900-5100 280-370 -> 78-97; 5200-5400 119-156 -> 47-58; 5500 93 -> 37.
 - Left: 4800-5400 (x87 PC=64 double-double model: put/xmul/wrf32 + the texture mapper f_47420, f_319cc/f_31898 pixels), 2100 (pow2/log double-double series), compile spikes at scene changes. Next ideas: x87 stack depth tracked at compile time (locals instead of f[S.sp]), inline P53 arithmetic, more pair-twin loops (f_47420 spans, f_2bc50).
+
+## Session 16: readable port started (oracle harness, scene map, opening scene exact)
+Rule (2026-12-03): the shipped player must become a readable per-effect JS port; the recompile stays offline as the oracle.
+- **Oracle harness** `re/oracle/oracle.mjs` (offline only): `createOracle()` loads the recompile player's snapshot/checkpoints/chains
+  (default `web/recompile`, env `KKRC`; no /tmp state needed), `restore(c)`, `step()`, `goto(n)`, `frame()` (512x256 LFB window, B,G,R),
+  memory readers, `scene()` (script slot, entry, part, tick count, music pos) and `lastRender` (this + t of the last render(t) vcall).
+  `openGolden()` reads `re/golden/run4`. Check: `goto(5/250/777/1299)` frames equal the golden.
+- **Script / scene map** (`node re/oracle/timeline.mjs`, 213 s): script = NULL-terminated array of entry pointers at 0x10bd3c,
+  entry = {+0 part*, +4 start pos, +8 end pos (order<<8|row), +0xc started, +0xd done, +0xe start time (double)}; current slot
+  pointer 0x10bc94. Main loop 0x1d9d8: wait for start, part vt+8 setup(t0), then vt+0xc render(t) per frame until done, vt+0x14 end.
+  Frame start 0x1d670 drains the ISR ring 0x10bd78 ({pos, time} written by 0x1d560 when the MIDAS position changes): starts an entry
+  when pos >= start, marks it done when pos >= end, calls the current part's vt+0x10 event(pos, time). Parts run strictly in sequence.
+
+  | slot | frames | pos | part vtable | render | start t (1/100 s) |
+  |---|---|---|---|---|---|
+  | 0 | 1-416 | 0x000-0x500 | 0x10594c | 0x312d0 | 0 |
+  | 1 | 417-1048 | 0x500-0x80a | 0x1058d4 | 0x2e120 | 2572.86 |
+  | 2 | 1049-1288 | 0x804-0xa0a | 0x1057c4 | 0x29bb0 | 4184.29 |
+  | 3 | 1289-1584 | 0xa0a-0xc0a | 0x10592c | 0x2f540 | 5241.43 |
+  | 4 | 1585-1929 | 0xc0a-0xe0a | 0x10588c | 0x2cd20 | 6267.14 |
+  | 5 | 1930-2152 | 0xe0a-0x100a | 0x10590c | 0x2ec90 | 7290 |
+  | 6 | 2153-2542 | 0x100a-0x1310 | 0x105834 | 0x2bc50 | 7964.29 |
+  | 7 | 2543-3336 | 0x1310-0x180a | 0x1056f4 | 0x211e0 | 9545.71 |
+  | 8 | 3337-3794 | 0x180a-0x1a0a | 0x1056b4 | 0x1eb10 | 12060 |
+  | 9 | 3795-4145 | 0x1a0a-0x1c0a | 0x105744 | 0x28530 | 13084.29 |
+  | 10 | 4146-4838 | 0x1c0a-0x1f0a | 0x1058b4 | 0x2d960 | 14107.14 |
+  | 11 | 4839-5147 | 0x1f0a-0x230a | 0x105714 | 0x222e0 | 15642.86 |
+  | 12 | 5148-5817 | 0x230a-0x2610 | 0x105694 | 0x1e050 | 17694.29 |
+
+  vtable: +0 load, +4 prepare, +8 setup(t0), +0xc render(t), +0x10 event(pos,t), +0x14 end, +0x18 post.
+- **Clock**: t = count*100/70 at 24-bit precision (`clock()` in web/js/timeline.js); render of frame k gets the count after frame
+  k-1's ticks (the frame-pacing wait 0x1d450 is inside the flip 0x1d3d0, before the blit). count = 118 + ticks.json[k]: checked equal
+  to the oracle's render argument on frames 1-416.
+- **Flip 0x1d3d0**: blanks a 1-pixel border of the surface (rows 0/255, columns 0/511 of rows 0..254) before the wait and blit.
+- **Opening scene (slot 0, `web/js/scenes/sun.js`)**: 96x96 point grid (z=0) spun about the view axis (angle = n*0.0045 with
+  n = trunc(0.3*(t-t0)); the angle globals are zeroed every frame, no accumulation), camera distance max(10, 2500 sin(..)+2510),
+  each on-screen point takes radius = RAST.PNG grey * scale, scale = |p1-p0|/350 of the *previous* frame; points off screen keep their
+  old radius (state). Discs: 0x30590 (spans + 24.8 edge coverage by rows, then by columns, max-write 0x301e0). Zoom blur 0x30a90 /
+  0x30970: four quarters walked from the centre, factor k = 0xfd84 - n, bilinear weights in 16ths (table 0x7dea60), new = (15*sample +
+  old)/16. Grey palette (pixel 0 never written). KKLOGOO.PNG fade-in (0x372c0) from 7 s, fade out (0x39d40) from music event 0x420.
+- **CW 0 consequences**: scenes 0-2 run with the x87 control word the emulator left (0 = 24-bit precision) - every op rounds to
+  float32, but the load-time precalc (grid, weights) ran in double precision. The logo blender's magic-number trick (P*w + 1.5*2^60,
+  bytes of the double read back) therefore keeps only 24 bits: B/R background terms vanish, G is coarse. Reproduced as is (golden =
+  target); on a real PC (CW 0x37f or Watcom's 0x127f) the logo edges would blend differently. Not checked on hardware.
+- Sprite format (loader, inferred from the snapshot data, 24866/24866 pixels match): premultiplied B,G,R = (c*a+127)/255,
+  byte 3 = 255-a, a = 0 pixels are skipped runs. Fade tables at [0x17e3c80]: T[l][i] = min(255, (l*i+128)>>8), 512 levels, all match.
+- The snapshot (golden frame 0) is mid-scene: the scene state it carries (scale + 9216 radii, of which 1 nonzero) is data,
+  `web/js/data/intro_state.js` (`node tools/intro_state.mjs`).
+- **Result**: `node tools/port_test.mjs 1 416` -> 416/416 frames exact (8-bit picture and 512x256 frame vs the oracle; the oracle equals
+  the golden from frame 3, frames 1-2 are the known golden artefact), all four phases covered (logo off 104, fading in 87, on 188,
+  fade out 37), timing from timeline.js equal to the oracle's render arguments on all 416 frames; port 9-10 ms/frame in node.
+- Not done: slots 1-12; deriving the script positions/event counts from the XM (slot 0's fade event count 1619 is measured);
+  wiring the port into the player (live rendering, no precomputed frames); browser test.
