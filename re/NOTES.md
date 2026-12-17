@@ -233,3 +233,37 @@ Rule (2026-12-03): the shipped player must become a readable per-effect JS port;
   curves scaled by [0x101e5c] drawn again on the full surface. Setup calls 0x28cf0 and 0x35880(2); the event handler reacts to 0x810,
   0x820, 0x830, 0x900 and more (not yet read). Not ported yet.
 - Not done: slots 2-12; deriving the counts from the XM; wiring the port into the player; browser test.
+
+## Session 18: slot 2 analysis (not ported yet)
+Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mapped it and prepared shared pieces, without a verified port.
+- **Cue handler 0x2a350** (all of these fire inside the part's window; counts measured from the part fields +0x6c/+0x94, now in
+  `timeline.js` SCRIPT[2]): 0x810 (2963) z-path a8c=0, a90=120 (doubles +0x8c/+0x90 = z0 120), a9c=0.2, a94=t, then falls into the
+  0x820 test; 0x820 (3053) flash a74=0.008, a7c=0.008, a6c=t; 0x830 (3142) z0 130, v 0.2, a94=t, R = rotX(0.7f) into +0x4; 0x900 (3232)
+  R = rotX(-1), a84=0.0001, z0 120, v 1.4, spin +0xac = 0.0151f, a94=t; 0x910 (3321) R = rotX(1.2f), a84=0, z0 200, v -0.4,
+  spin 0.0051f, a94=t; 0x920 (3411) z0 170, v -0.9, acc +0xa4 = 0.003, a94=t; 0x930 (3501) a74=0.014, a7c=0.005, a6c=t; 0x934 (3523) and
+  0x93a (3557) a74=0.018, a7c=0.005, a6c=t; 0x93e (3579) a74=-0.004, a7c=0.003, a6c=t. Setup 0x29a90: t0 at +0x44/+0x4c/+0x54/+0x6c/+0x94,
+  a74=0, a7c=0.01, a84=0, z0 300, v -4, acc 0, R = identity, spin 0.0051f; calls 0x28cf0 (an 8x8 table of 4-byte entries at 0x10630c
+  from 255 * (1/64) products) and the curve tables 0x35880(2).
+- **Render 0x29bb0**, in order:
+  1. A 256x128 view (0x4ad70) on the second surface (0x10bc80, 512x128, pitch 0x800) is filled with R,G,B = (10,20,30) (0x4ad90).
+  2. Camera M = R * Rx(-0.8f) * Ry(F(spin * d)) * Rz(F(0.001 d)) * T(0, 0, z), z = (v*dt + z0) + acc*dt^2, dt = t - a94.
+  3. amp2 = pow(0.5, a7c*(t - a6c)) * a74 + a84*(t - a6c); s1 = F(sin(0.005 d)*0.4 + 0.7); a = 0.033 d, b = -0.017 d.
+  4. Two curves j = 0, 1 of 200 points (global array 0x7433e8 + 0x960 j, 12 bytes per point), each with a palette gradient
+     (0,0,0) -> (50,130,200) / (147,55,6): per point i, r = F(sin(F(i*8pi)*0.005 + a)*0.2 + 0.25) * s1 (unused for j < 2),
+     s2 = sin(b + F(F(i*6pi)*0.005))*4 + 10, phase = F(j*2pi*0.5), N = Rx(F(cos(phase + b')*0.2)) * Rz(F(sin(..)*0.2)) * Ry(F(i*2pi*0.005))
+     (b' the double kept at [ebp+0x16]); point = (s2 cos u + 42 + 10 cos v, s2 sin u + 10 sin v, 0) with u = F(i*100pi)*0.005,
+     v = F(i*6pi*0.005 ... ) + phase (exact FPU stack walk in this entry's working notes: re-derive from 0x29fd6-0x2a04a); transformed by
+     N, then by Rx(F(amp2 * x)), then by M; z clamped >= 5; screen x = 128 + 200x/z, y = 64 - 200y/z; level from q = 1/z^4:
+     255 if trunc(q * 7676563456) >= 255 else trunc(q * 7676563456) (both constants are 7676563456), colour = LOG[level].
+     Curve drawn on the 256x128 view (pitch 512: `curve.js` got a pitch parameter this session, slot 1 still 632/632).
+  5. 0x293a0(view, t): a warped grid: 17 x 33 vertices, x = trunc(120*(0.7 + 0.6 cos(0.6 r + 0.03 t))) * (16 - c),
+     y = trunc(120*(0.7 + 0.6 cos(0.8 c + 0.03 t))) * (8 - r) (tables 0x742260 / 0x742b24, 0x84 bytes per row), then 32 x 16 cells of
+     8x8 pixels filled by four quad routines (0x28f40, 0x290b0, 0x29220, 0x28de0: one per quadrant, walked from the centre outward,
+     direction in 0x10671c = +-4), sampling the 0x10630c table. This is what the golden shows in this part (the "dark green shapes").
+     Not read in detail yet.
+  6. 0x298f0: 2x upscale of the view into the screen surface with packed averages (asm write-up 9; the routine at 0x299b1-0x29a7c).
+  7. The two curves again on the full surface, points scaled by 2.0f (written back into the global point array), own gradients.
+  8. Flip. At 24-bit precision all curve splats land on pixels (0,0)-(1,1) again (as in slot 1), so steps 4 and 7 only touch pixel (1,1)
+     of the view (doubled to (2..3, 2..3) on screen by step 6) and of the surface; their subdivision still depends on the points.
+- Still to do for slot 2: port 0x28cf0, 0x293a0 and the four quad fillers, 0x298f0, the point formulas; check intermediate buffers
+  against the oracle (view pixels at [0x4000510+0x10], points at 0x7433e8) frame by frame; then `node tools/port_test.mjs 1 1289`.
