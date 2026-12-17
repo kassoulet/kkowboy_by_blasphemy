@@ -10,7 +10,7 @@ import { makeSprite } from '../web/js/sprite.js';
 import { Demo } from '../web/js/demo.js';
 import { surfaceToBgr } from '../web/js/surface.js';
 import { clock, frameCount } from '../web/js/timeline.js';
-const FIRST = +(process.argv[2] || 1), LAST = +(process.argv[3] || 1049);
+const FIRST = +(process.argv[2] || 1), LAST = +(process.argv[3] || 1289);
 const files = readDat(fs.readFileSync(new URL('../KKOWBOY.DAT', import.meta.url)));
 const png = async n => decodePng(files.get(n), b => zlib.inflateSync(b));
 const assets = { rast: (await png('rast.png')).pixels, logo: makeSprite(await png('kklogoo.png')), os: [] };

@@ -2,7 +2,10 @@
 // doubled to the screen, with two 3D curves (in this run collapsed to one pixel like slot 1's, see curve.js).
 // Original: part vtable 0x1057c4, setup 0x29a90, render 0x29bb0, cues 0x2a350 (re/NOTES.md Session 18).
 import * as X from '../fpu24.js';
-// IN PROGRESS: only the pieces below are ported and checked so far (tools/warp_check.mjs).
+import { Curves } from '../curve.js';
+import { identity, multiply, rotateX, rotateY, rotateZ, translate, transform } from '../matrix.js';
+import { gradient } from './purple.js';
+const F = Math.fround;
 
 // 0x28cf0: the bilinear corner weights of an 8x8 cell, for each pixel (col, row) of the cell, 4 bytes:
 // floor(255 * w / 64) with w = (8-col)(8-row), col (8-row), (8-col) row, col row
@@ -105,4 +108,92 @@ export function warpCells(img, wt, gx, gy) {
   for (let r = 8; r < 16; r++) for (let c = 15; c >= 0; c--) doCell(r, c, 1);
   for (let r = 7; r >= 0; r--) for (let c = 16; c < 32; c++) doCell(r, c, 2);
   for (let r = 7; r >= 0; r--) for (let c = 15; c >= 0; c--) doCell(r, c, 3);
+}
+
+// the part (setup 0x29a90, render 0x29bb0, cues 0x2a350). view: the second surface (512 x 128 pixels, of which the scene uses the
+// left 256 x 128), kept between frames like the original's buffer.
+export class WarpScene {
+  constructor() {
+    this.view = new Uint32Array(512 * 128);
+    this.curves = new Curves(X);
+    this.palettes = [gradient([0, 0, 0], [50, 130, 200], 256), gradient([0, 0, 0], [147, 55, 6], 256)];
+    this.points = [0, 1].map(() => Array.from({ length: 200 }, () => ({ x: 0, y: 0, c: 0 })));
+    this.gx = new Int32Array(17 * 33); this.gy = new Int32Array(17 * 33);
+  }
+  setup(t0) {
+    this.weights = cellWeights();
+    this.curves.setup(2);
+    this.t0 = t0;
+    this.flashTime = t0; this.flash = 0; this.flashDecay = 0.01; this.drift = 0;   // +0x6c, +0x74, +0x7c, +0x84
+    this.zTime = t0; this.z0 = 300; this.zSpeed = -4; this.zAcc = 0;               // +0x94, +0x8c, +0x9c, +0xa4
+    this.tilt = identity();                                                           // +0x4
+    this.spin = F(0.0051);                                                            // +0xac
+  }
+  event(pos, time) {
+    const zMove = (z0, v) => { this.z0 = z0; this.zSpeed = v; this.zTime = time; };
+    const flash = (a, k) => { this.flash = a; this.flashDecay = k; this.flashTime = time; };
+    switch (pos) {
+      case 0x810: zMove(120, 0.2); break;
+      case 0x820: flash(0.008, 0.008); break;
+      case 0x830: zMove(130, 0.2); this.tilt = rotateX(X, F(0.7)); break;
+      case 0x900: this.tilt = rotateX(X, -1); this.drift = 0.0001; zMove(120, 1.4); this.spin = F(0.0151); break;
+      case 0x910: this.tilt = rotateX(X, F(1.2)); this.drift = 0; zMove(200, -0.4); this.spin = F(0.0051); break;
+      case 0x920: zMove(170, -0.9); this.zAcc = 0.003; break;
+      case 0x930: flash(0.014, 0.005); break;
+      case 0x934: case 0x93a: flash(0.018, 0.005); break;
+      case 0x93e: flash(-0.004, 0.003); break;
+    }
+  }
+  // the 200 points of curve j (0, 1) on the 256x128 view
+  curvePoints(j, d, t, M, amp, s1, a, b) {
+    const pts = this.points[j], p = new Float32Array(3);
+    const phase = F(X.mul(X.mul(j, 6.283185307179586), 0.5));
+    for (let i = 0; i < 200; i++) {
+      // r = F(sin(...)*0.2 + 0.25) * s1 is computed for j >= 2 only (never)
+      const bb = X.mul(X.mul(i, 18.84955592153876), 0.005);
+      const s2 = F(X.add(X.mul(X.sin(X.add(b, bb)), 4), 10));
+      const ang = X.mul(X.mul(i, 6.283185307179586), 0.005);
+      const wv = X.add(phase, bb), cw = X.cos(wv), sw = X.sin(wv);
+      const N = multiply(X, multiply(X, rotateX(X, F(X.mul(cw, 0.2))), rotateZ(X, F(X.mul(sw, 0.2)))), rotateY(X, F(ang)));
+      const u = X.mul(X.mul(i, 314.1592653589793), 0.005), cu = X.cos(u), su = X.sin(u);
+      const Y = X.mul(su, s2), X42 = X.add(X.mul(s2, cu), 42);
+      const v = X.add(X.mul(0.005, X.mul(i, 18.84955592153876)), phase), cv = X.cos(v), sv = X.sin(v);
+      transform(X, N, F(X.add(X42, X.mul(cv, 10))), F(X.add(X.mul(sv, 10), Y)), 0, p);
+      transform(X, rotateX(X, F(X.mul(amp, p[0]))), p[0], p[1], p[2], p);
+      transform(X, M, p[0], p[1], p[2], p);
+      const z = p[2] < 5 ? F(5) : p[2], inv = X.div(1, z), pt = pts[i];
+      pt.x = F(X.add(X.mul(X.mul(200, p[0]), inv), 128));
+      pt.y = F(X.sub(64, X.mul(X.mul(200, p[1]), inv)));
+      const z2 = X.mul(z, z), q = X.div(1, X.mul(z2, z2));
+      const level = X.trunc(X.mul(q, 7676563456));
+      pt.c = this.curves.log[level >= 255 ? 255 : level];
+    }
+  }
+  render(t, surface) {
+    const d = X.sub(t, this.t0), view = this.view;
+    for (let y = 0; y < 128; y++) view.fill(0x0a141e, y * 512, y * 512 + 256);
+    const dt = X.sub(t, this.zTime);
+    const z = X.add(X.add(X.mul(dt, this.zSpeed), this.z0), X.mul(X.mul(dt, dt), this.zAcc));
+    let M = multiply(X, this.tilt, rotateX(X, F(-0.8)));
+    M = multiply(X, M, rotateY(X, F(X.mul(this.spin, d))));
+    M = multiply(X, M, rotateZ(X, F(X.mul(d, 0.001))));
+    M = multiply(X, M, translate(0, 0, F(z)));
+    const e = X.sub(t, this.flashTime);
+    const amp = F(X.add(X.mul(X.pow(0.5, X.mul(e, this.flashDecay)), this.flash), X.mul(e, this.drift)));
+    const s1 = F(X.add(X.mul(X.sin(X.mul(d, 0.005)), 0.4), 0.7));
+    const a = X.mul(d, 0.033), b = X.mul(d, -0.017);
+    for (let j = 0; j < 2; j++) {
+      this.curves.setPalette(this.palettes[j]);
+      this.curvePoints(j, d, t, M, amp, s1, a, b);
+      this.curves.loop(view, 256, 128, this.points[j], 200, 512);
+    }
+    gridVertices(d, this.gx, this.gy);
+    warpCells(view, this.weights, this.gx, this.gy);
+    upscale2x(view, 256, 128, 512, surface, 512);
+    for (let j = 0; j < 2; j++) {
+      this.curves.setPalette(this.palettes[j]);
+      for (const pt of this.points[j]) { pt.x = F(X.mul(pt.x, 2)); pt.y = F(X.mul(pt.y, 2)); }
+      this.curves.loop(surface, 512, 256, this.points[j], 200, 512);
+    }
+  }
 }

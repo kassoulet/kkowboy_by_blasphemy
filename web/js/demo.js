@@ -8,6 +8,7 @@
 import { SCRIPT, endCount, frameCount, clock } from './timeline.js';
 import { SunScene } from './scenes/sun.js';
 import { PurpleScene } from './scenes/purple.js';
+import { WarpScene } from './scenes/warp.js';
 import { introState } from './data/intro_state.js';
 import { clearBorder } from './surface.js';
 
@@ -22,7 +23,7 @@ class SunPart {
 export class Demo {
   // assets: { rast: Uint8Array (RAST.PNG grey), logo: sprite (KKLOGOO.PNG), os: [3 sprites] (OS1-3.PNG) }
   constructor(assets) {
-    this.parts = [new SunPart(new SunScene(assets.rast, assets.logo, introState)), new PurpleScene(assets.os)];
+    this.parts = [new SunPart(new SunScene(assets.rast, assets.logo, introState)), new PurpleScene(assets.os), new WarpScene()];
     this.surface = new Uint32Array(512 * 256);
     // the golden starts in the middle of slot 0, already set up
     this.slot = 0; this.started = true; this.k = 0; this.delivered = new Set();
