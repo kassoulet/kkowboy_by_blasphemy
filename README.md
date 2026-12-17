@@ -35,7 +35,7 @@ port is rendered chained from golden frame 1, state carried across parts). Scene
 | 0 | 1-417 | opening sun (`scenes/sun.js`) | **exact 417/417** |
 | 1 | 418-1049 | "purple + blasphemy" (`scenes/purple.js`) | **exact 632/632** |
 | 2 | 1050-1289 | warped grid, green feedback (`scenes/warp.js`) | **exact 240/240** |
-| 3-12 | 1290-5818 | | not ported |
+| 3-12 | 1290-5818 | | not ported; the 64-bit-precision x87 model they need is written and checked (`web/js/fpu64.js`, `node tools/fpu64_check.mjs`: 5,000,000 results equal to the oracle runtime's model, 0 differing); slot 3 surveyed (`re/NOTES.md` Session 20) |
 
 Check: `node tools/port_test.mjs 1 1289` (36 s): the port runs chained from frame 1 and every frame 1-1289 equals the oracle's 512x256
 frame (the oracle itself equals the golden on frames 3-1289, checked in the same run); which part renders and the clock it gets equal the

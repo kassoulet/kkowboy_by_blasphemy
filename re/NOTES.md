@@ -298,3 +298,22 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   exact chained from frame 1, timing 0 differing, oracle vs golden 0 differing (frames 3-1289); 10.0 ms/frame on average in node.
 - Next: slot 3 (render 0x2f540, frames 1290-1585): the x87 switches to CW 0xb3f (64-bit precision, round up) at frame 1290, so the
   port needs a precision model beside fpu24.js (double-double with directed rounding, as x86rt.mjs does; README "x87 model").
+
+## Session 20: the 64-bit x87 model for slots 3+ (fpu64.js), slot 3 survey
+- **Where the precision switch comes from**: the 3D face drawers (the draw classes between 0x44320 and 0x49720) load their control
+  word from constants that all hold 0xb3f (0x107164, 0x107180, 0x1071a0, 0x1071c0, 0x107200, 0x107220, 0x107240: 64-bit precision,
+  round up, all exceptions masked) at 0x451b7, 0x45968, 0x45daa, 0x46291, 0x47488, 0x484c8, 0x48a31 and never restore it. The first
+  face drawn (slot 3, frame 1290) therefore switches the x87 to PC64 + round up for the rest of the demo (the 0x50ae2 truncation helper
+  saves and restores around its frndint, giving the 0x1f3f seen in Session 14). Before that the emulator's CW 0 (PC24) is in force.
+- **fpu64.js**: register values as double-double pairs {h, l} rounded to the 64-bit mantissa grid by the rounding control
+  (round64), add/sub/mul/div/sqrt, stores toF32/toF64, fist/roundInt rounding the exact pair, sin/cos/atan2/fyl2x/f2xm1 on h (libm.js).
+  Same algorithm as the oracle runtime. Check: `node tools/fpu64_check.mjs 1000000` -> 5,000,000 results (op pairs under the 4 rounding
+  controls, float32 and float64 stores, fistp, frndint) equal to re/rc/js/x86rt.mjs, 0 differing (883,181 of the chains had nonzero
+  low parts in both operand and result). This checks the port's model against the oracle's model (which is exact vs the golden), not
+  against Unicorn directly.
+- **Slot 3 (frames 1290-1585, vtable 0x10592c)** survey: load 0x2f390 parses objekkt.3ds through the 3D Studio loader 0x42a00 (and
+  scene setup 0x3e920 / 0x3e970 / 0x3e960 / 0x3e520), loads glenzb.png (0x33a80 -> 0x34340); render 0x2f540: flash value
+  0.5^(k(t - cue)) (pow 0x50c00) and a brightness term, then five gradient palettes (0x50380) blended into the 256-entry palette,
+  glenzb expanded through it (0x3aa20), camera from Ry/Rx/translate + inverse 0x44180, then the 3D scene: 0x3d000 (transform), 0x3ee30,
+  0x43f80, 0x3ea80 (depth sort + face draw through the draw classes). Porting it needs the 3DS loader and the face classes: the main
+  engine of the remaining parts (slots 5, 6, 9, 11, 13 also use .3ds files), so it is the next big step.
