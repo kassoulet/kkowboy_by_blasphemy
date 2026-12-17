@@ -192,3 +192,44 @@ Rule (2026-12-03): the shipped player must become a readable per-effect JS port;
   fade out 37), timing from timeline.js equal to the oracle's render arguments on all 416 frames; port 9-10 ms/frame in node.
 - Not done: slots 1-12; deriving the script positions/event counts from the XM (slot 0's fade event count 1619 is measured);
   wiring the port into the player (live rendering, no precomputed frames); browser test.
+
+## Session 17: slot 1 ported (curves, matrices, script runner), frames 1-1049 exact chained
+- **Frame ranges corrected**: a part renders the frame in which it is marked done (render(t) comes before the done test), so the
+  render ranges are one frame later than the Session 16 table: slot 0 renders 1-417, slot 1 418-1049, slot 2 1050-1289, slot 3 from 1290
+  (`o.lastRender.fn` per frame, /tmp/kkowboyf-agent/rf.mjs). Entry start times (+0xe) read at frame 5810, as counts (t*0.7): 0, 1801, 2929,
+  3669, 4387, 5103, 5575, 6682, 8442, 9159, 9875, 10950, 12386; each part starts at the count where the previous one ended (slot 2's start
+  position 0x804 is already passed when it becomes current). Slot 1's cue counts from its part field +0x14: 05:10 1888, 05:34 2089,
+  06:10 2246, 06:30 2425, 07:10 2605, 07:32 2795. All in `web/js/timeline.js` (`SCRIPT`, `endCount`, `frameCount`).
+- **Script runner** `web/js/demo.js` (twin of 0x1d9d8): per frame, start the current part if its start count is reached (setup(t0)),
+  deliver its cues with count <= frame count, render, mark done if the next part's start count is reached. Port rendered chained from
+  frame 1; slot 0 wrapped to the part interface.
+- **Slot 1 (vtable 0x1058d4, render 0x2e120, `scenes/purple.js`)**: fill (3,22,30)*min(1, 0.0031 d) (R,G,B = trunc(s*3), trunc(s*22),
+  trunc(s*30)); 1024-point 3D curve recomputed every frame (ring radius 80*(0.7+0.3 sin(14 pi i/1024 + 0.005 d)) wound with a small
+  loop; formulas and FPU stack order in purple.js); M = Rx(-0.8) * Ry(0.0031 d) * T(0,0,110); projection 256 + 120x/z, 128 - 120y/z
+  (z clamped to >= 1); brightness level trunc(amp*256*21952/z^3) -> LOG table; amp = 0.8 + flash*0.5^(decay*(t - cue)) (Watcom pow
+  0x50c00, generic path F(ln2*y)*log2|x| then 0x61272); cues set flash 0.8, decay 0.018 (setup: 0, 0.01); curve palette = gradient
+  (0,0,0)->(30,70,110) in 256 steps (0x50380: float accumulation from 0.5, truncated; 0x342f0 to dwords; 0x368f0 masks 0xfefeff);
+  sprites os1 (0,103), os2 (123,43), os3 (272,103) at alpha 1; fade-in f = 0.0051 d through 0x39f00. The part's velocity/acceleration
+  arrays (+0x3038/+0x3044) are added every frame but the acceleration is never written (0 in the snapshot): pos = base + 0.
+- **Curves** (`web/js/curve.js`, 0x35880 tables / 0x36550 closed Catmull-Rom loop / 0x361f0 segment / 0x36b26 32-bit plotter):
+  LOG[i] = floor(64(1 - ln(i/256)/ln 0.005)), EXP[k] = min(255, floor(4096*8*gain*0.005^(4-k/64))) (fyl2x/f2xm1/fprem/fscale raw doubles,
+  the rest 24-bit), Hermite basis rows *256 for 4..512 steps; subdivision = first level >= trunc((|m-p0|+|m-p1|)/8); each basis step is
+  cut in 8 linear sub-steps (8.8 fixed, half-step offset), 2x2 splat colour PALETTE[EXP[LOG[wx]+LOG[wy]+colour>>16]] added with
+  per-channel saturation. Quirks reproduced: the LOG/EXP/palette block is contiguous (an EXP index > 255 reads palette bytes); past 256
+  steps (level 7) the colour accumulator 0x1067e4 is not reset but added to (global state kept in `Curves.colour`, 0 in the snapshot).
+  **At 24-bit precision the magic-number conversion (x + 1.5*2^52) keeps 24 bits: every coordinate is 0**, all splats land on pixels
+  (0,0)-(1,1); the flip blanks three of them, pixel (1,1) shows the saturated sum. Checked: tables LOG/EXP (512 bytes) and the 8 basis
+  levels equal the oracle's memory; the 1024 projected points (x, y, level) at part+0x2c equal the oracle's on all 632 frames.
+- **Sprites**: os1-3.png are grey+alpha; the loader does not premultiply them (pixel = L, byte 3 = 255-a), unlike the RGBA kklogoo
+  (checked on all 14336 opaque pixels of the three sprites against the oracle's sprite rows). `makeSprite` handles both.
+- **Result**: `node tools/port_test.mjs 1 1049` -> slot 0 417/417, slot 1 632/632 exact, timing (part + t) differing 0, oracle vs
+  golden differing 0 on frames 3-1049; 11.5 ms/frame average (node). Commit 87a06e7.
+- **Slot 2 (vtable 0x1057c4: load 0x299b0 = ret, setup 0x29a90, render 0x29bb0, event 0x2a350), analysis only**: renders into a 256x128
+  view of the second surface object (0x10bc80, pitch 0x800) filled with colour (30,20,10)-ish (0x501e0(ecx=0x1e, ebx=0x14, edx=0xa)),
+  then two 200-point curves per frame (points at 0x7433e8 + 0x960*curve, each with its own gradient: (0,0,0)->(50,130,200) and
+  (0,0,0)->(147,55,6)), built with Rx/Ry/Rz matrices from the part's fields (+0x44 t0, +0x6c/+0x74/+0x7c a second pow flash, +0x8c..+0xa8
+  a quadratic z = a + b dt + c dt^2 translation, +0xac 0.0051 y spin), z clamped to >= 5, brightness from 1/z^4; then 0x293a0 (an effect
+  on the half image, args t) and 0x298f0 (2x upscale with packed averages, asm write-up 9) into the screen surface, then the same two
+  curves scaled by [0x101e5c] drawn again on the full surface. Setup calls 0x28cf0 and 0x35880(2); the event handler reacts to 0x810,
+  0x820, 0x830, 0x900 and more (not yet read). Not ported yet.
+- Not done: slots 2-12; deriving the counts from the XM; wiring the port into the player; browser test.
