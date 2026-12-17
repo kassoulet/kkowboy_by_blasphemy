@@ -51,3 +51,58 @@ export function gridVertices(d, gx, gy) {
     gy[r * 33 + c] = Math.imul(wave(c, 0.8), 8 - r);
   }
 }
+
+// one sample of the feedback warp (0x32588's body): bilinear blend of the 2x2 pixels at p with weights w[0..3] (0..255, sum ~255),
+// computed with the magic-number trick: each pixel's B and R bytes and its G byte 32 bits higher form an integer, weighted sums on
+// the x87, + 1.5 * 2^60, and the bytes of the double read back (B, R from the low dword, G from byte 4). At the 24-bit precision this
+// part runs with, only G survives (coarsely) and the B, R bytes come out 0: the scene is green.
+const MAGIC60 = 1729382256910270464;   // 1.5 * 2^60 (0x106304)
+const d64 = new Float64Array(1), u32 = new Uint32Array(d64.buffer);
+function blend(img, p, w0, w1, w2, w3) {
+  const packed = v => (v & 0xff00ff) + ((v >>> 8) & 0xff) * 4294967296;
+  let acc = X.mul(w0, packed(img[p]));
+  acc = X.add(X.mul(w1, packed(img[p + 1])), acc);
+  acc = X.add(X.mul(w2, packed(img[p + 512])), acc);
+  acc = X.add(X.mul(w3, packed(img[p + 513])), acc);
+  d64[0] = X.add(acc, MAGIC60);
+  return ((u32[0] & 0xffff00ff) | ((u32[1] & 0xff) << 8)) >>> 0;
+}
+
+// 0x32588: 8 pixels from img[dst] in steps of dir (+-1), each = 7/8 of the sample at displacement (u, v) (8.8 fixed point,
+// relative to the pixel itself) + 1/8 of its old value; (u, v) advance by (du, dv). img rows are 512 pixels apart.
+function span(img, wt, dst, u, v, du, dv, dir) {
+  for (let i = 0; i < 8; i++, dst += dir, u = (u + du) | 0, v = (v + dv) | 0) {
+    const t = (((u & 0xff) >> 3) | (v & 0xe0)) & 0xfc;
+    const s = blend(img, dst + (u >> 8) + (v >> 8) * 512, wt[t], wt[t + 1], wt[t + 2], wt[t + 3]);
+    const old = img[dst];
+    img[dst] = ((s - ((s >>> 3) & 0x1f1f1f)) + ((old >>> 3) & 0x1f1f1f)) >>> 0;
+  }
+}
+
+const div8 = v => (v / 8) | 0;   // the original's signed division by 8 (rounds toward 0)
+// one 8x8 cell (0x28de0 / 0x28f40 / 0x290b0 / 0x29220: the same walk from a different start corner): corners q = [TL, TR, BL, BR]
+// of the displacement grid ({x, y}); start = index of the corner the walk starts from (its pixel is the first written), the walk goes
+// along the row toward the other corner of that row, then row by row toward the other side
+function cell(img, wt, x0, y0, q, start) {
+  const sx = start & 1, sy = start >> 1;
+  const S = q[start], A = q[start ^ 1], D = q[start ^ 2], O = q[start ^ 3];
+  let dst = (y0 + 7 * sy) * 512 + x0 + 7 * sx;
+  const dir = sx ? -1 : 1, rowDir = sy ? -512 : 512;
+  let u = S.x, v = S.y, du = div8(A.x - S.x), dv = div8(A.y - S.y);
+  const ru = div8(D.x - S.x), rv = div8(D.y - S.y), ddu = div8(div8(O.x - D.x) - du), ddv = div8(div8(O.y - D.y) - dv);
+  for (let row = 0; row < 8; row++) {
+    span(img, wt, dst, u, v, du, dv, dir);
+    dst += rowDir; u += ru; v += rv; du += ddu; dv += ddv;
+  }
+}
+
+// second half of 0x293a0: the 32 x 16 cells of the 256x128 view, in four quadrants walked from the centre outward (lower right,
+// lower left, upper right, upper left), each cell sampling the view itself as it is being rewritten
+export function warpCells(img, wt, gx, gy) {
+  const P = (r, c) => ({ x: gx[r * 33 + c], y: gy[r * 33 + c] });
+  const doCell = (r, c, start) => cell(img, wt, c * 8, r * 8, [P(r, c), P(r, c + 1), P(r + 1, c), P(r + 1, c + 1)], start);
+  for (let r = 8; r < 16; r++) for (let c = 16; c < 32; c++) doCell(r, c, 0);
+  for (let r = 8; r < 16; r++) for (let c = 15; c >= 0; c--) doCell(r, c, 1);
+  for (let r = 7; r >= 0; r--) for (let c = 16; c < 32; c++) doCell(r, c, 2);
+  for (let r = 7; r >= 0; r--) for (let c = 15; c >= 0; c--) doCell(r, c, 3);
+}
