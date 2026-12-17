@@ -267,3 +267,14 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
      of the view (doubled to (2..3, 2..3) on screen by step 6) and of the surface; their subdivision still depends on the points.
 - Still to do for slot 2: port 0x28cf0, 0x293a0 and the four quad fillers, 0x298f0, the point formulas; check intermediate buffers
   against the oracle (view pixels at [0x4000510+0x10], points at 0x7433e8) frame by frame; then `node tools/port_test.mjs 1 1289`.
+- **Session 18, second part: first slot 2 pieces ported** (`web/js/scenes/warp.js`, not yet wired into `demo.js`), checked by
+  `node tools/warp_check.mjs 1050 1289` against the oracle's memory:
+  - `cellWeights()` (0x28cf0): 256-byte table at 0x10630c, floor(255 w / 64) for the four bilinear corner weights of each pixel of an
+    8x8 cell: 0/256 bytes differing.
+  - `upscale2x()` (0x298f0): fed with the oracle's own 256x128 buffer (second surface), equals the oracle's frame on 240/240 frames
+    (all pixels except the flip border and the 2x2 corner the collapsed curves touch afterwards).
+  - `gridVertices(d)` (first loop of 0x293a0; its argument is d = t - t0, not t): the 17 x 33 vertex tables 0x742260/0x742b24 equal
+    the oracle's on 240/240 frames (d read from the part's +0x4c field).
+  - Not yet: the cell fill (four quadrant passes from the centre outward, routines 0x28f40, 0x290b0, 0x29220, 0x28de0, each given the
+    cell's 4 corner vertices and the destination address view + 8*col*4 + row*0x4000 bytes, pitch 0x200 pixels), the view fill, the two
+    curves, the cue handling in a part object, and wiring slot 2 into `demo.js` / `port_test.mjs`.

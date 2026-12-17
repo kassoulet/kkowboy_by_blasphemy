@@ -34,7 +34,8 @@ port is rendered chained from golden frame 1, state carried across parts). Scene
 |---|---|---|---|
 | 0 | 1-417 | opening sun (`scenes/sun.js`) | **exact 417/417** |
 | 1 | 418-1049 | "purple + blasphemy" (`scenes/purple.js`) | **exact 632/632** |
-| 2-12 | 1050-5818 | | not ported (slot 2: structure, cue handler and cue counts mapped, `re/NOTES.md` Session 18) |
+| 2 | 1050-1289 | warped grid (`scenes/warp.js`, in progress) | not in the runner yet; ported pieces checked against the oracle's memory (`node tools/warp_check.mjs`): cell weight table 0/256 bytes off, 2x upscale 240/240 frames, grid vertices 240/240 frames; the cell fill, curves and cues are still to port |
+| 3-12 | 1290-5818 | | not ported |
 
 Check: `node tools/port_test.mjs 1 1049` (36 s): the port runs chained from frame 1 and every frame 1-1049 equals the oracle's 512x256
 frame (the oracle itself equals the golden on frames 3-1049, checked in the same run); which part renders and the clock it gets equal the
