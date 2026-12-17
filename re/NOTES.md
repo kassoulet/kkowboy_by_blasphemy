@@ -317,3 +317,13 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   glenzb expanded through it (0x3aa20), camera from Ry/Rx/translate + inverse 0x44180, then the 3D scene: 0x3d000 (transform), 0x3ee30,
   0x43f80, 0x3ea80 (depth sort + face draw through the draw classes). Porting it needs the 3DS loader and the face classes: the main
   engine of the remaining parts (slots 5, 6, 9, 11, 13 also use .3ds files), so it is the next big step.
+- **3DS reader started** (`web/js/three/load3ds.js`). It covers the chunk part of the loader 0x42a00: walker 0x42b20, handler table
+  at 0x17f7f8c. It reads the meshes (0x4110 vertices, 0x4120 faces, 0x4160 local axes) and the keyframer (0xb008 range; 0xb002
+  nodes with id, name, pivot, and position/rotation/scale tracks with spline flags). objekkt.3ds holds one mesh, Hedra01, with
+  144 vertices, 284 faces (all flags 3, no smoothing or material chunks), local axes = a 90-degree rotation about X plus an origin
+  of 0.001, and one node with a single key per track over frames 0-20.
+  Check: `node tools/load3ds_check.mjs` compares against the oracle's mesh object 0x782ad8 (stored by load 0x2f390). Vertex count,
+  face count, and every face's 3 vertex indices (resolved through the record pointers) match: 0 differing.
+  Not yet checked: the baked vertex positions (they differ from raw (x, -y, z) by up to 1.0e-3, because the bake 0x3dcb0 applies
+  the pivot and the inverse local axes with matrix helpers 0x43ef0/0x44260/0x43df0/0x44070 at PC24, then computes per-vertex
+  normals and face planes) and the keyframer tracks (not compared with the oracle's node objects). Next: port 0x3dcb0.
