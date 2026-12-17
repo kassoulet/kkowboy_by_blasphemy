@@ -34,19 +34,20 @@ port is rendered chained from golden frame 1, state carried across parts). Scene
 |---|---|---|---|
 | 0 | 1-417 | opening sun (`scenes/sun.js`) | **exact 417/417** |
 | 1 | 418-1049 | "purple + blasphemy" (`scenes/purple.js`) | **exact 632/632** |
-| 2 | 1050-1289 | warped grid (`scenes/warp.js`, in progress) | not in the runner yet; ported pieces checked against the oracle's memory (`node tools/warp_check.mjs`): cell weight table 0/256 bytes off, 2x upscale 240/240 frames, grid vertices 240/240 frames; the cell fill, curves and cues are still to port |
+| 2 | 1050-1289 | warped grid, green feedback (`scenes/warp.js`) | **exact 240/240** |
 | 3-12 | 1290-5818 | | not ported |
 
-Check: `node tools/port_test.mjs 1 1049` (36 s): the port runs chained from frame 1 and every frame 1-1049 equals the oracle's 512x256
-frame (the oracle itself equals the golden on frames 3-1049, checked in the same run); which part renders and the clock it gets equal the
-oracle's render call on all 1049 frames. Port speed in node: 11.5 ms/frame on average over frames 1-1049.
+Check: `node tools/port_test.mjs 1 1289` (36 s): the port runs chained from frame 1 and every frame 1-1289 equals the oracle's 512x256
+frame (the oracle itself equals the golden on frames 3-1289, checked in the same run); which part renders and the clock it gets equal the
+oracle's render call on all 1289 frames. Port speed in node: 10.0 ms/frame on average over frames 1-1289. Slot 2's pieces have unit
+checks against the oracle's memory too (`node tools/warp_check.mjs`).
 
 What is not exact / not checked: frames 1-2 match the oracle but not the golden (known golden artefact, above); the slot-0 state at golden
 frame 0 (the capture starts mid-scene: radius scale + 9216 point radii) is data from the snapshot (`web/js/data/intro_state.js`); the
 script's tick counts (part starts, music cues) are measured on the oracle, not yet derived from the XM; the port is not in the player yet
 and has not run in a browser. Scenes 0-2 run with the x87 control word the emulator left (0 = 24-bit precision), which degrades the
 magic-number tricks: the logo blender's background terms (slot 0), and the curve plotter's fixed-point conversion, which sends every
-splat of slot 1's 1024-point curve to the top-left 2x2 pixels (only pixel (1,1) survives the flip's border). The port reproduces the
+splat of the curves of slots 1 and 2 to the top-left 2x2 pixels, and the slot 2 warp's bilinear blend keeps only the green channel (only pixel (1,1) survives the flip's border). The port reproduces the
 golden, so it shows these artefacts too (a real PC would show the curve and blend the logo edges differently; not checked on hardware).
 
 ## Player (`web/`)

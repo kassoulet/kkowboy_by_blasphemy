@@ -278,3 +278,23 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   - Not yet: the cell fill (four quadrant passes from the centre outward, routines 0x28f40, 0x290b0, 0x29220, 0x28de0, each given the
     cell's 4 corner vertices and the destination address view + 8*col*4 + row*0x4000 bytes, pitch 0x200 pixels), the view fill, the two
     curves, the cue handling in a part object, and wiring slot 2 into `demo.js` / `port_test.mjs`.
+
+## Session 19: slot 2 ported, frames 1-1289 exact chained
+- **Feedback warp** (rest of 0x293a0): the four cell routines 0x28de0 / 0x28f40 / 0x290b0 / 0x29220 are one bilinear walk over an 8x8
+  cell from a different start corner (TL, TR, BL, BR: corners q0 = P(r,c), q1 = P(r,c+1), q2 = P(r+1,c), q3 = P(r+1,c+1)); per row the
+  displacement (u, v) starts at the start corner + k*(D-S)/8, steps (A-S)/8 per pixel plus k*((O-D)/8 - (A-S)/8)/8 (signed divisions by
+  8 rounding toward 0). Quadrant order: lower right (rows 8-15, cols 16-31, start TL), lower left (cols 15-0, start TR), upper right
+  (rows 7-0, start BL), upper left (start BR): from the centre outward. Span 0x32588: 8 pixels, weights = table 0x10630c entry
+  ((u>>5)&7, (v>>5)&7), sample = the 2x2 pixels at the pixel + (u>>8, v>>8) (inside the view: the displacement always points to the
+  centre), blended with the magic-number trick (B,R | G<<32 times weight, + 1.5*2^60, bytes read back); new = sample - (sample>>3 &
+  0x1f1f1f) + (old>>3 & 0x1f1f1f). At 24-bit precision only G survives: hence the dark green picture. In place: later cells sample
+  pixels earlier cells rewrote.
+- **Render** (`web/js/scenes/warp.js`, class WarpScene), per Session 18's map; the part object keeps the tilt matrix, the flash
+  (+0x6c/+0x74/+0x7c/+0x84), the z path (+0x8c..+0xa4) and the spin, set by setup and the 10 cues. The second surface (512x128) is the
+  scene's own buffer (only its left 256x128 is used).
+- **Checks**: `node tools/warp_check.mjs 1050 1289` (9 s): weight table 0/256 bytes off; grid vertices 240/240 frames; the warp of a
+  (10,20,30) view equals the oracle's view outside the top-left 16x16 on 240/240 frames; the 2x upscale of the oracle's view equals the
+  oracle's frame on 240/240. Whole scene: `node tools/port_test.mjs 1 1289` (36 s) -> slot 0 417/417, slot 1 632/632, slot 2 240/240
+  exact chained from frame 1, timing 0 differing, oracle vs golden 0 differing (frames 3-1289); 10.0 ms/frame on average in node.
+- Next: slot 3 (render 0x2f540, frames 1290-1585): the x87 switches to CW 0xb3f (64-bit precision, round up) at frame 1290, so the
+  port needs a precision model beside fpu24.js (double-double with directed rounding, as x86rt.mjs does; README "x87 model").
