@@ -72,7 +72,7 @@ export class Curves {
   }
 
   // one Hermite segment p0 -> p1 with tangents t0, t1 ({x, y}) and log-brightness c0 -> c1 (0x361f0 + 0x36b26)
-  segment(surface, w, h, p0, t0, c0, p1, t1, c1) {
+  segment(surface, w, h, pitch, p0, t0, c0, p1, t1, c1) {
     const X = this.X;
     // subdivision from a rough length: |m - p0| + |m - p1|, m = (p0 + t0)/2 + p1/2 - t1/2, in steps of 8 pixels
     const half = v => X.mul(v, 0.5);
@@ -89,11 +89,11 @@ export class Curves {
       this.colour = (this.colour + ((lv.colourBase + c0) << 16)) | 0;
     } else this.colour = ((c0 + lv.colourBase) << 16) | 0;
     const dColour = Math.imul(c1 - c0, lv.colourStep);
-    this.plot(surface, w, h, lv, dColour, p0, t0, p1, t1);
+    this.plot(surface, w, h, pitch, lv, dColour, p0, t0, p1, t1);
   }
 
   // 0x36b26: walk the basis rows; between two rows, 8 linear sub-steps (starting half a sub-step in) each splat a 2x2 block
-  plot(surface, w, h, lv, dColour, p0, t0, p1, t1) {
+  plot(surface, w, h, pitch, lv, dColour, p0, t0, p1, t1) {
     const b = lv.basis, mem = this.mem, pal = this.palette, LOG = this.log;
     const limX = (w - 1) << 8, limY = (h - 1) << 8;
     let x0 = this.fixed(0, b, p0.x, t0.x, p1.x, t1.x), y0 = this.fixed(0, b, p0.y, t0.y, p1.y, t1.y);
@@ -104,28 +104,29 @@ export class Curves {
       let x = (x0 + (dx >> 1)) | 0, y = (y0 + (dy >> 1)) | 0;
       for (let k = 0; k < 8; k++, x = (x + dx) | 0, y = (y + dy) | 0) {
         if ((x >>> 0) >= limX || (y >>> 0) >= limY) continue;
-        const fx = x & 255, fy = y & 255, p = (x >>> 8) + (y >>> 8) * w;
+        const fx = x & 255, fy = y & 255, p = (x >>> 8) + (y >>> 8) * pitch;
         const ax = LOG[fx] + base, bx = LOG[255 - fx] + base, ay = LOG[fy], by = LOG[255 - fy];
         const e = 0x100;   // EXP table offset in mem
         if (e + 126 + base >= mem.length) throw new Error('curve: EXP index past the modelled memory (colour base ' + base + ')');
         surface[p] = addSat(surface[p], pal, mem[e + by + bx]);
         surface[p + 1] = addSat(surface[p + 1], pal, mem[e + by + ax]);
-        surface[p + w] = addSat(surface[p + w], pal, mem[e + ay + bx]);
-        surface[p + w + 1] = addSat(surface[p + w + 1], pal, mem[e + ay + ax]);
+        surface[p + pitch] = addSat(surface[p + pitch], pal, mem[e + ay + bx]);
+        surface[p + pitch + 1] = addSat(surface[p + pitch + 1], pal, mem[e + ay + ax]);
       }
       x0 = x1; y0 = y1;
       this.colour = (this.colour + dColour) | 0;
     }
   }
 
-  // closed loop through pts[0..n-1] ({x, y, c}), tangents (p[i+1] - p[i-1]) / 2 (0x36550)
-  loop(surface, w, h, pts, n) {
+  // closed loop through pts[0..n-1] ({x, y, c}), tangents (p[i+1] - p[i-1]) / 2 (0x36550), on a w x h image whose rows are
+  // `pitch` pixels apart (the plotter hardcodes 2048 bytes = 512 pixels, whatever the image width)
+  loop(surface, w, h, pts, n, pitch = 512) {
     const X = this.X;
     const tangent = (a, b) => ({ x: X.mul(X.sub(a.x, b.x), 0.5), y: X.mul(X.sub(a.y, b.y), 0.5) });
     let t0 = tangent(pts[1], pts[n - 1]);
     for (let i = 0; i < n; i++) {
       const next = pts[(i + 1) % n], t1 = tangent(pts[(i + 2) % n], pts[i]);
-      this.segment(surface, w, h, pts[i], t0, pts[i].c, next, t1, next.c);
+      this.segment(surface, w, h, pitch, pts[i], t0, pts[i].c, next, t1, next.c);
       t0 = t1;
     }
   }
