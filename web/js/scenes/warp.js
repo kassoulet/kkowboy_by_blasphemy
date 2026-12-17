@@ -1,6 +1,7 @@
 // scenes/warp.js - script slot 2 (music 08:0a - 0a:0a, frames 1050-1289): a warped grid of shaded 8x8 cells in a 256x128 buffer,
 // doubled to the screen, with two 3D curves (in this run collapsed to one pixel like slot 1's, see curve.js).
 // Original: part vtable 0x1057c4, setup 0x29a90, render 0x29bb0, cues 0x2a350 (re/NOTES.md Session 18).
+import * as X from '../fpu24.js';
 // IN PROGRESS: only the pieces below are ported and checked so far (tools/warp_check.mjs).
 
 // 0x28cf0: the bilinear corner weights of an 8x8 cell, for each pixel (col, row) of the cell, 4 bytes:
@@ -37,4 +38,16 @@ export function upscale2x(src, w, h, srcPitch, dst, dstPitch) {
   }
   const last = (2 * h - 1) * dstPitch;
   dst.copyWithin(last, last - dstPitch, last - dstPitch + 2 * w);
+}
+
+// first half of 0x293a0(d), d = t - t0: the grid's 17 x 33 vertices (rows r, columns c, centre at r = 8, c = 16), in 8.8-ish
+// integer units: x = trunc(120 (0.7 + 0.6 cos(0.6 r + 0.03 d))) * (16 - c), y = trunc(120 (0.7 + 0.6 cos(0.8 c + 0.03 d))) * (8 - r)
+// (tables 0x742260 / 0x742b24, 33 entries per row)
+export function gridVertices(d, gx, gy) {
+  const T = X.mul(d, 0.03);
+  const wave = (k, f) => X.trunc(X.mul(X.add(X.mul(X.cos(X.add(X.mul(k, f), T)), 0.6), 0.7), 120));
+  for (let r = 0; r < 17; r++) for (let c = 0; c < 33; c++) {
+    gx[r * 33 + c] = Math.imul(wave(r, 0.6), 16 - c);
+    gy[r * 33 + c] = Math.imul(wave(c, 0.8), 8 - r);
+  }
 }
