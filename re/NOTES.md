@@ -225,7 +225,7 @@ Rule (2026-12-03): the shipped player must become a readable per-effect JS port;
 - **Result**: `node tools/port_test.mjs 1 1049` -> slot 0 417/417, slot 1 632/632 exact, timing (part + t) differing 0, oracle vs
   golden differing 0 on frames 3-1049; 11.5 ms/frame average (node). Commit 87a06e7.
 - **Slot 2 (vtable 0x1057c4: load 0x299b0 = ret, setup 0x29a90, render 0x29bb0, event 0x2a350), analysis only**: renders into a 256x128
-  view of the second surface object (0x10bc80, pitch 0x800) filled with colour (30,20,10)-ish (0x501e0(ecx=0x1e, ebx=0x14, edx=0xa)),
+  view of the second surface object (0x10bc80, pitch 0x800) filled with R,G,B = (10,20,30) (0x501e0(ecx=0x1e, ebx=0x14, edx=0xa)),
   then two 200-point curves per frame (points at 0x7433e8 + 0x960*curve, each with its own gradient: (0,0,0)->(50,130,200) and
   (0,0,0)->(147,55,6)), built with Rx/Ry/Rz matrices from the part's fields (+0x44 t0, +0x6c/+0x74/+0x7c a second pow flash, +0x8c..+0xa8
   a quadratic z = a + b dt + c dt^2 translation, +0xac 0.0051 y spin), z clamped to >= 5, brightness from 1/z^4; then 0x293a0 (an effect
