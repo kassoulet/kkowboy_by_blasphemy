@@ -10,11 +10,13 @@
 import * as X from './fpu24.js';
 const MAGIC = 1.7293822569102705e18;   // 1.5 * 2^60 (0x106e38)
 const d64 = new Float64Array(1), u32 = new Uint32Array(d64.buffer);
-export function makeSprite(png) {   // png: decodePng() result, RGBA
+export function makeSprite(png) {   // png: decodePng() result, RGBA or grey + alpha (grey -> R = G = B, kept as is)
   const { width, height } = png, pixels = new Uint32Array(width * height), opaque = new Uint8Array(width * height);
+  const la = png.channels === 2;
   for (let i = 0; i < width * height; i++) {
-    const r = png.pixels[4 * i], g = png.pixels[4 * i + 1], b = png.pixels[4 * i + 2], a = png.pixels[4 * i + 3];
-    const pm = c => (c * a + 127) / 255 | 0;
+    const r = la ? png.pixels[2 * i] : png.pixels[4 * i], g = la ? r : png.pixels[4 * i + 1], b = la ? r : png.pixels[4 * i + 2];
+    const a = la ? png.pixels[2 * i + 1] : png.pixels[4 * i + 3];
+    const pm = c => la ? c : (c * a + 127) / 255 | 0;   // grey + alpha images are not premultiplied by the loader (checked on os1-3)
     pixels[i] = ((255 - a) << 24 | pm(r) << 16 | pm(g) << 8 | pm(b)) >>> 0;
     opaque[i] = a !== 0;
   }
