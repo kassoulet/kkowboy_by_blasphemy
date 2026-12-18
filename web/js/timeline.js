@@ -19,7 +19,8 @@ export const SCRIPT = [
   { slot: 0, startPos: 0x000, endPos: 0x500, startCount: 0, events: { 0x420: 1619 } },
   { slot: 1, startPos: 0x500, endPos: 0x80a, startCount: 1801, events: { 0x510: 1888, 0x534: 2089, 0x610: 2246, 0x630: 2425, 0x710: 2605, 0x732: 2795 } },
   { slot: 2, startPos: 0x804, endPos: 0xa0a, startCount: 2929, events: { 0x810: 2963, 0x820: 3053, 0x830: 3142, 0x900: 3232, 0x910: 3321, 0x920: 3411, 0x930: 3501, 0x934: 3523, 0x93a: 3557, 0x93e: 3579 } },
-  { slot: 3, startPos: 0xa0a, endPos: 0xc0a, startCount: 3669, events: {} },
+  { slot: 3, startPos: 0xa0a, endPos: 0xc0a, startCount: 3669, events: { 0xa18: 3747, 0xa1c: 3769, 0xa2a: 3848, 0xb0a: 4027, 0xb18: 4105, 0xb1c: 4128, 0xb2a: 4206, 0xb30: 4240 } },
+  { slot: 4, startPos: 0xc0a, endPos: null, startCount: 4387, events: {} },
 ];
 // counter value at which slot s is marked done (its end position reached), when known
 export const endCount = s => SCRIPT[s + 1] ? SCRIPT[s + 1].startCount : Infinity;

@@ -5,10 +5,11 @@
 // (render(t) is called before the done test), and the next part starts on the following frame.
 // Frames are rendered one after the other from frame 1 (the golden's first frame): state is carried from frame to frame and from
 // part to part, as in the original. Timing comes from timeline.js (the golden's tick schedule).
-import { SCRIPT, endCount, frameCount, clock } from './timeline.js';
+import { SCRIPT, endCount, frameCount, clock, clock64 } from './timeline.js';
 import { SunScene } from './scenes/sun.js';
 import { PurpleScene } from './scenes/purple.js';
 import { WarpScene } from './scenes/warp.js';
+import { GlenzScene } from './scenes/glenz.js';
 import { introState } from './data/intro_state.js';
 import { clearBorder } from './surface.js';
 
@@ -21,28 +22,37 @@ class SunPart {
 }
 
 export class Demo {
-  // assets: { rast: Uint8Array (RAST.PNG grey), logo: sprite (KKLOGOO.PNG), os: [3 sprites] (OS1-3.PNG) }
+  // assets: { rast: Uint8Array (RAST.PNG grey), logo: sprite (KKLOGOO.PNG), os: [3 sprites] (OS1-3.PNG), objekkt: OBJEKKT.3DS bytes,
+  //   glenzb: GLENZB.PNG decoded }
   constructor(assets) {
-    this.parts = [new SunPart(new SunScene(assets.rast, assets.logo, introState)), new PurpleScene(assets.os), new WarpScene()];
+    this.parts = [new SunPart(new SunScene(assets.rast, assets.logo, introState)), new PurpleScene(assets.os), new WarpScene(),
+      new GlenzScene(assets.objekkt, assets.glenzb)];
     this.surface = new Uint32Array(512 * 256);
     // the golden starts in the middle of slot 0, already set up
     this.slot = 0; this.started = true; this.k = 0; this.delivered = new Set();
+    // x87 control word: the captured run's CW 0 (24-bit) until slot 3's face drawers load 0xb3f (64-bit, round up), which stays;
+    // the clock (frame time, start and event times, all read at the frame boundary) follows it
+    this.cw64 = false;
     this.parts[0].setup(clock(SCRIPT[0].startCount));
   }
   get ported() { return this.parts.length; }
   // render frame k = this.k + 1 into this.surface (with the flip's border blanking); returns the slot that rendered it
   step() {
-    const k = ++this.k, c = frameCount(k), t = clock(c);
+    const clk = this.cw64 ? clock64 : clock, k = ++this.k, c = frameCount(k), t = clk(c);
     let s = this.slot;
     if (!this.started) {
       if (SCRIPT[s].startCount > c) throw new Error('frame ' + k + ': slot ' + s + ' not started (the main loop would wait)');
       if (s >= this.parts.length) throw new Error('frame ' + k + ': slot ' + s + ' is not ported yet');
-      this.parts[s].setup(clock(SCRIPT[s].startCount)); this.started = true;
+      this.parts[s].setup(clk(SCRIPT[s].startCount)); this.started = true;
     }
+    // an event whose count is exactly this frame's start count reaches the part on the next frame (measured: slot 3's 0xb18 at
+    // 4105 and 0xb2a at 4206 show in the part object only after frames 1470 / 1512 start; the 7 other such cases in slots 1-3 draw the
+    // same either way)
     const ev = SCRIPT[s].events;
     for (const pos of Object.keys(ev).map(Number).sort((a, b) => ev[a] - ev[b]))
-      if (ev[pos] <= c && !this.delivered.has(s + ':' + pos)) { this.delivered.add(s + ':' + pos); this.parts[s].event(pos, clock(ev[pos])); }
+      if (ev[pos] < c && !this.delivered.has(s + ':' + pos)) { this.delivered.add(s + ':' + pos); this.parts[s].event(pos, clk(ev[pos])); }
     this.parts[s].render(t, this.surface);
+    if (s === 3) this.cw64 = true;
     clearBorder(this.surface);
     if (endCount(s) <= c) { this.slot++; this.started = false; }
     return s;

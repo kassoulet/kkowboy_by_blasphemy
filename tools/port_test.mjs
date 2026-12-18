@@ -9,12 +9,13 @@ import { decodePng } from '../web/js/png.js';
 import { makeSprite } from '../web/js/sprite.js';
 import { Demo } from '../web/js/demo.js';
 import { surfaceToBgr } from '../web/js/surface.js';
-import { clock, frameCount } from '../web/js/timeline.js';
+import { clock, clock64, frameCount } from '../web/js/timeline.js';
 const FIRST = +(process.argv[2] || 1), LAST = +(process.argv[3] || 1289);
 const files = readDat(fs.readFileSync(new URL('../KKOWBOY.DAT', import.meta.url)));
 const png = async n => decodePng(files.get(n), b => zlib.inflateSync(b));
 const assets = { rast: (await png('rast.png')).pixels, logo: makeSprite(await png('kklogoo.png')), os: [] };
 for (const n of ['os1.png', 'os2.png', 'os3.png']) assets.os.push(makeSprite(await png(n)));
+assets.objekkt = files.get('objekkt.3ds'); assets.glenzb = await png('glenzb.png');
 const o = createOracle(), gold = openGolden(), demo = new Demo(assets);
 o.restore(0);
 const renders = [0x312d0, 0x2e120, 0x29bb0, 0x2f540, 0x2cd20, 0x2ec90, 0x2bc50, 0x211e0, 0x1eb10, 0x28530, 0x2d960, 0x222e0, 0x1e050];
@@ -23,7 +24,7 @@ let timingBad = 0, goldBad = 0, portMs = 0; const t0 = Date.now();
 for (let k = 1; k <= LAST; k++) {
   o.step();
   const p0 = performance.now(); const slot = demo.step(); portMs += performance.now() - p0;
-  const tPort = clock(frameCount(k));
+  const tPort = (k > 1290 ? clock64 : clock)(frameCount(k));   // CW 0xb3f from slot 3's first face drawer on
   if (renders[slot] !== o.lastRender.fn || tPort !== o.lastRender.t) { timingBad++; if (timingBad < 5) console.log('timing differs at', k, 'slot', slot, o.lastRender.fn.toString(16), [tPort, o.lastRender.t]); }
   if (k < FIRST) continue;
   surfaceToBgr(demo.surface, frame); o.frame(ref);
