@@ -6,10 +6,12 @@ import fs from 'fs';
 import { createOracle } from '../re/oracle/oracle.mjs';
 import { load3ds } from '../web/js/three/load3ds.js';
 import { multiply, normaliseColumns, rotationPart } from '../web/js/three/matrix64.js';
+import { localMatrix } from '../web/js/three/keyframer.js';
 import { bakeMesh, weld, normals } from '../web/js/three/mesh.js';
 import * as X53 from '../web/js/fpu53.js';
 import { vertexLengths, localTime, layerScale, breathe, camera, layerScales, layerView, localTime24, camera24, projection, screenCentre } from '../web/js/scenes/glenz.js';
 const FIRST = +(process.argv[2] || 1291), LAST = +(process.argv[3] || 1585);
+const scene3ds = load3ds(fs.readFileSync(new URL('../re/assets/OBJEKKT.3DS', import.meta.url))), local = localMatrix(scene3ds.nodes[0]);
 const mesh = load3ds(fs.readFileSync(new URL('../re/assets/OBJEKKT.3DS', import.meta.url))).meshes[0];
 const baked = bakeMesh(X53, mesh), n = baked.positions.length / 3;
 const o = createOracle(), f32eq = (a, b) => Object.is(Math.fround(a), Math.fround(b));
@@ -17,7 +19,7 @@ const recs = m => { const va = o.rdu32(o.rdu32(m) + 0x14); return Array.from({ l
 const L = vertexLengths(baked.positions);
 let lbad = 0; recs(0x782ad8).forEach((v, i) => { if (!f32eq(o.rdf32(v + 0x40), L[i])) lbad++; });
 console.log(`vertex lengths (+0x40): ${lbad}/${n} differing`);
-o.goto(FIRST - 1); const out = new Float32Array(3 * n); let ok = 0, bad = 0, nok = 0, nbad = 0, vok = 0, vbad = 0;
+o.goto(FIRST - 1); const out = new Float32Array(3 * n); let ok = 0, bad = 0, nok = 0, nbad = 0, vok = 0, vbad = 0, nd0 = 0;
 const ring = weld(X53, baked.positions), nf = mesh.faces.length / 4;
 for (let k = FIRST; k <= LAST; k++) {
   o.step(); const { self, t } = o.lastRender;
@@ -26,9 +28,10 @@ for (let k = FIRST; k <= LAST; k++) {
   let nd = 0; recs(0x782adc).forEach((v, i) => { for (let c = 0; c < 3; c++) if (!f32eq(o.rdf32(v + 4 * c), out[3 * i + c])) nd++; });
   if (nd) { if (bad++ < 4) console.log(k, 'layer 7 positions differing', nd, 's', s); } else ok++;
   { const C = k === 1290 ? camera24(localTime24(t, o.rdf64(self + 4))) : camera(tl, 2), V = layerView(C, layerScales(2)[7]), m = o.rdu32(0x782adc);
-    const local = Float32Array.from({ length: 16 }, (_, i) => o.rdf32(m + 0xb8 + 4 * i)), W = multiply(local, V, 0);
+    const W = multiply(local, V, 0);
+    for (let i = 0; i < 16; i++) if (!Object.is(o.rdf32(m + 0xb8 + 4 * i), local[i])) nd0++;
     const sc = o.rdu32(0x782ad4), P = projection(V, o.rdf32(sc + 0xc), o.rdf32(sc + 0x10)), WP = multiply(local, P, 0);
-    let nd = 0; for (let i = 0; i < 16; i++) { if (!f32eq(o.rdf32(m + 0xf8 + 4 * i), W[i])) nd++; if (!f32eq(o.rdf32(sc + 0x40 + 4 * i), V[i])) nd++;
+    let nd = nd0; nd0 = 0; for (let i = 0; i < 16; i++) { if (!f32eq(o.rdf32(m + 0xf8 + 4 * i), W[i])) nd++; if (!f32eq(o.rdf32(sc + 0x40 + 4 * i), V[i])) nd++;
       if (!f32eq(o.rdf32(sc + 0x80 + 4 * i), P[i])) nd++; if (!f32eq(o.rdf32(m + 0x138 + 4 * i), WP[i])) nd++; }
     const NR = rotationPart(normaliseColumns(local, 0)); for (let i = 0; i < 16; i++) if (!f32eq(o.rdf32(0x17e3d18 + 4 * i), NR[i])) nd++;
     const [cx, cy] = screenCentre(512, 256); if (o.rdf32(0x17e3cac) !== cx || o.rdf32(0x17e3cb0) !== cy) nd++;
@@ -38,7 +41,7 @@ for (let k = FIRST; k <= LAST; k++) {
   if (nd) { if (nbad++ < 4) console.log(k, 'layer 7 face normals differing', nd); } else nok++;
 }
 console.log(`face normals 0x3d000 flags 1 (mesh 0x782adc +0x10), frames ${FIRST}-${LAST}: exact ${nok}, differing ${nbad}`);
-console.log(`view (camera * layer-7 scale; scene +0x40), projection (scene +0x80), mesh +0xf8 / +0x138 (local matrix +0xb8 read from memory), centre, shading rotation 0x17e3d18 (0x44180 + 0x43ef0 of +0xb8): exact ${vok}, differing ${vbad}`);
+console.log(`view (camera * layer-7 scale; scene +0x40), projection (scene +0x80), keyframer local matrix +0xb8 (keyframer.js), mesh +0xf8 / +0x138, centre, shading rotation 0x17e3d18 (0x44180 + 0x43ef0 of +0xb8): exact ${vok}, differing ${vbad}`);
 console.log(`breathing, layer 7 (mesh 0x782adc positions) frames ${FIRST}-${LAST}: exact ${ok}, differing ${bad}`);
 // flat shading: the layer palette is freed at the end of the frame, so only the index -> colour consistency is checked: faces
 // with the same computed index must hold the same colour (face +0x50), and different indices should give different colours
