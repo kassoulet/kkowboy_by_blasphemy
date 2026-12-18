@@ -148,3 +148,12 @@ export function layerPalette(P, i, rc) {
   for (let k = 0; k < 256; k++) T[k] = ((Q[3 * k] << 16 | Q[3 * k + 1] << 8 | Q[3 * k + 2]) & 0xfefeff) >>> 0;
   return T;
 }
+
+// background 0x3aa20: glenzb.png (8-bit palette picture) expanded into the surface: pixel = (R<<16 | G<<8 | B) of its palette
+// entry (no 0xfefeff mask here)
+export function expandBackground(png, surface, pitch = 512) {
+  const lut = new Uint32Array(256), P = png.palette;
+  for (let i = 0; i < 256 && 3 * i + 2 < P.length; i++) lut[i] = (P[3 * i] << 16 | P[3 * i + 1] << 8 | P[3 * i + 2]) >>> 0;
+  for (let y = 0; y < png.height; y++) for (let x = 0; x < png.width; x++) surface[y * pitch + x] = lut[png.pixels[y * png.width + x]];
+  return surface;
+}

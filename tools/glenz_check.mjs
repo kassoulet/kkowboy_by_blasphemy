@@ -84,3 +84,17 @@ console.log(`breathing, layer 7 (mesh 0x782adc positions) frames ${FIRST}-${LAST
   }
   console.log(`face colours (face +0x50 = layer-7 palette[shadeIndex]) frames ${Math.max(FIRST, 1291)}-${LAST}: exact ${frames - bad}, differing ${bad}`);
 }
+// background: glenzb.png decoded by web/js/png.js vs the oracle's picture object 0x782ae4 (indices +0x10, palette +0x1c), and
+// the final frames' pixels that equal the expanded background (the rest are covered by the layers: not a proof, a sanity count)
+{
+  const zlib = await import('zlib'), { readDat } = await import('../web/js/dat.js'), { decodePng } = await import('../web/js/png.js');
+  const { expandBackground } = await import('../web/js/scenes/glenz.js');
+  const files = readDat(fs.readFileSync(new URL('../KKOWBOY.DAT', import.meta.url)));
+  const png = await decodePng(files.get('glenzb.png'), b => zlib.inflateSync(b));
+  o.goto(1290); const bg = o.rdu32(0x782ae4), pix = o.rdu32(bg + 0x10);
+  let pd = 0; for (let i = 0; i < 512 * 256; i++) if (o.rd8(pix + i) !== png.pixels[i]) pd++;
+  let cd = 0; for (let i = 0; i < 768; i++) if (o.rd8(bg + 0x1c + i) !== png.palette[i]) cd++;
+  const surf = expandBackground(png, new Uint32Array(512 * 256)), fr = new Uint8Array(512 * 256 * 3); o.frame(fr);
+  let same = 0; for (let i = 0; i < 512 * 256; i++) { const v = surf[i]; if (fr[3 * i + 2] === ((v >> 16) & 255) && fr[3 * i + 1] === ((v >> 8) & 255) && fr[3 * i] === (v & 255)) same++; }
+  console.log(`background glenzb.png: index bytes ${pd}/131072 and palette bytes ${cd}/768 differing from the oracle's picture object; frame 1290 pixels equal to the expanded background: ${same}/131072`);
+}
