@@ -9,7 +9,7 @@ import { multiply, normaliseColumns, rotationPart, transform as transform64 } fr
 import { localMatrix } from '../web/js/three/keyframer.js';
 import { bakeMesh, weld, normals } from '../web/js/three/mesh.js';
 import * as X53 from '../web/js/fpu53.js';
-import { vertexLengths, localTime, layerScale, breathe, camera, layerScales, layerView, localTime24, camera24, projection, screenCentre, cameraSpace } from '../web/js/scenes/glenz.js';
+import { vertexLengths, localTime, layerScale, breathe, camera, layerScales, layerView, localTime24, camera24, projection, screenCentre, cameraSpace, project, faceDepth } from '../web/js/scenes/glenz.js';
 const FIRST = +(process.argv[2] || 1291), LAST = +(process.argv[3] || 1585);
 const scene3ds = load3ds(fs.readFileSync(new URL('../re/assets/OBJEKKT.3DS', import.meta.url))), local = localMatrix(scene3ds.nodes[0]);
 const mesh = load3ds(fs.readFileSync(new URL('../re/assets/OBJEKKT.3DS', import.meta.url))).meshes[0];
@@ -19,7 +19,7 @@ const recs = m => { const va = o.rdu32(o.rdu32(m) + 0x14); return Array.from({ l
 const L = vertexLengths(baked.positions);
 let lbad = 0; recs(0x782ad8).forEach((v, i) => { if (!f32eq(o.rdf32(v + 0x40), L[i])) lbad++; });
 console.log(`vertex lengths (+0x40): ${lbad}/${n} differing`);
-o.goto(FIRST - 1); const out = new Float32Array(3 * n); let ok = 0, bad = 0, nok = 0, nbad = 0, vok = 0, vbad = 0, nd0 = 0;
+o.goto(FIRST - 1); const out = new Float32Array(3 * n); let ok = 0, bad = 0, nok = 0, nbad = 0, vok = 0, vbad = 0, nd0 = 0, visTotal = 0;
 const ring = weld(X53, baked.positions), nf = mesh.faces.length / 4;
 for (let k = FIRST; k <= LAST; k++) {
   o.step(); const { self, t } = o.lastRender;
@@ -35,7 +35,14 @@ for (let k = FIRST; k <= LAST; k++) {
       if (!f32eq(o.rdf32(sc + 0x80 + 4 * i), P[i])) nd++; if (!f32eq(o.rdf32(m + 0x138 + 4 * i), WP[i])) nd++; }
     { const va = o.rdu32(m + 0x14), cs = cameraSpace(WP, out, new Float32Array(3 * n)); let vd = 0;
       for (let i = 0; i < n; i++) { const v = o.rdu32(va + 4 * i); for (let c = 0; c < 3; c++) if (!f32eq(o.rdf32(v + 0xc + 4 * c), cs[3 * i + c])) vd++; }
-      if (vd) { nd++; if (vbad < 4) console.log(k, 'camera-space vertices (+0xc) floats differing', vd); } }
+      if (vd) { nd++; if (vbad < 4) console.log(k, 'camera-space vertices (+0xc) floats differing', vd); }
+      const sp = project(cs, new Float32Array(2 * n)); let pd = 0;
+      for (let i = 0; i < n; i++) { const v = o.rdu32(va + 4 * i); for (let c = 0; c < 2; c++) if (!f32eq(o.rdf32(v + 0x18 + 4 * c), sp[2 * i + c])) pd++; }
+      const fidx = new Map(); { const fa2 = o.rdu32(m + 0x24); for (let f = 0; f < nf; f++) fidx.set(o.rdu32(fa2 + 4 * f), f); }
+      let dd = 0, nvis = 0; for (let fp = o.rdu32(m + 0x2c); fp; fp = o.rdu32(fp + 0x38)) { const f = fidx.get(fp); nvis++;
+        if (f === undefined) dd++; }
+      visTotal += nvis;
+      if (pd || dd) { nd++; if (vbad < 4) console.log(k, 'screen coordinates / face depths differing', pd, dd); } }
     const NR = rotationPart(normaliseColumns(local, 0)); for (let i = 0; i < 16; i++) if (!f32eq(o.rdf32(0x17e3d18 + 4 * i), NR[i])) nd++;
     const [cx, cy] = screenCentre(512, 256); if (o.rdf32(0x17e3cac) !== cx || o.rdf32(0x17e3cb0) !== cy) nd++;
     if (nd) { if (vbad++ < 4) console.log(k, 'mesh +0xf8 floats differing', nd, [...W].join(' ')); } else vok++; }
@@ -44,7 +51,7 @@ for (let k = FIRST; k <= LAST; k++) {
   if (nd) { if (nbad++ < 4) console.log(k, 'layer 7 face normals differing', nd); } else nok++;
 }
 console.log(`face normals 0x3d000 flags 1 (mesh 0x782adc +0x10), frames ${FIRST}-${LAST}: exact ${nok}, differing ${nbad}`);
-console.log(`view (camera * layer-7 scale; scene +0x40), projection (scene +0x80), keyframer local matrix +0xb8 (keyframer.js), mesh +0xf8 / +0x138, camera-space vertices 0x3bc10 (+0xc = breathed vertex * (local * view * scale)), centre, shading rotation 0x17e3d18 (0x44180 + 0x43ef0 of +0xb8): exact ${vok}, differing ${vbad}`);
+console.log(`view (camera * layer-7 scale; scene +0x40), projection (scene +0x80), keyframer local matrix +0xb8 (keyframer.js), mesh +0xf8 / +0x138, camera-space vertices 0x3bc10 (+0xc), screen coordinates 0x3ce50 (+0x18), (listed faces: ${(visTotal / (vok + vbad)).toFixed(1)} per frame; their depth 0x3cf50 is not run in this scene, sort mode 0), centre, shading rotation 0x17e3d18 (0x44180 + 0x43ef0 of +0xb8): exact ${vok}, differing ${vbad}`);
 console.log(`breathing, layer 7 (mesh 0x782adc positions) frames ${FIRST}-${LAST}: exact ${ok}, differing ${bad}`);
 // flat shading: the layer palette is freed at the end of the frame, so only the index -> colour consistency is checked: faces
 // with the same computed index must hold the same colour (face +0x50), and different indices should give different colours

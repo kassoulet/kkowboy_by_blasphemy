@@ -166,3 +166,15 @@ export function cameraSpace(M, positions, out) {
   for (let i = 0; i < positions.length / 3; i++) { transform64(M, positions[3 * i], positions[3 * i + 1], positions[3 * i + 2], 0, q); out[3 * i] = q[0]; out[3 * i + 1] = q[1]; out[3 * i + 2] = q[2]; }
   return out;
 }
+
+// perspective 0x3ce50 (round to nearest): x' = (256*x) * (1/z) + 255.5, y' = 127.5 - (128*y) * (1/z), 1/z kept in the register.
+// (faceDepth: 0x3cf50, (z0 + z1 + z2) * f32(1/3); only for scenes in sort mode 1, not this one: unchecked)
+export function project(cs, out, halfW = 256, halfH = 128, cx = 255.5, cy = 127.5) {
+  for (let i = 0; i < cs.length / 3; i++) {
+    const iz = E.div(r(1), r(cs[3 * i + 2]), 0);
+    out[2 * i] = E.toF32(E.add(E.mul(E.mul(r(halfW), r(cs[3 * i]), 0), iz, 0), r(cx), 0), 0);
+    out[2 * i + 1] = E.toF32(E.sub(r(cy), E.mul(E.mul(r(halfH), r(cs[3 * i + 1]), 0), iz, 0), 0), 0);
+  }
+  return out;
+}
+export const faceDepth = (cs, a, b, c) => E.toF32(E.mul(E.add(E.add(r(cs[3 * a + 2]), r(cs[3 * b + 2]), 0), r(cs[3 * c + 2]), 0), r(Math.fround(1 / 3)), 0), 0);
