@@ -53,3 +53,53 @@ export function envCoords(W, vertexNormals, out) {
   }
   return out;
 }
+
+// ---- the depth-sorted scene (sort mode 1) ----
+// Per box: breathing, face normals (0x3d000 flags 1), camera space, perspective onto the 512x384 surface, back-face test, frustum
+// clipping (as slot 3); then each listed face gets a depth 0x3cf50 = f32((z0 + z1 + z2) * f32(1/3)) over its first three points and
+// goes to bucket fistp(4095 - f32(4096 / 450) * depth) (0x3ed00, round to nearest; outside 0..4095: not drawn), appended at the
+// bucket's tail. 0x3ed70 then draws bucket 0 (far) to 4095 (near), each in insertion order (Box01, Box02, Box03, face order).
+import { load3ds } from '../three/load3ds.js';
+import { localMatrix } from '../three/keyframer.js';
+import { bakeMesh, weld, normals } from '../three/mesh.js';
+import * as X53 from '../fpu53.js';
+import { vertexLengths, breathe, projection, cameraSpace, project, frontFaces, outcode, clipPolygon } from './glenz.js';
+const SCALE_X = 0.4140625, SCALE_Y = 0.5520833134651184, DEPTH_SCALE = Math.fround(4096 / 450), THIRD = Math.fround(1 / 3);
+export const DRAWERS = [0x466f0, 0x45500, 0x483e0];   // Box01, Box02, Box03
+export class AmokkGeometry {
+  constructor(amokk3ds) {
+    const s3 = load3ds(amokk3ds);
+    this.boxes = s3.meshes.map(m => {
+      const node = s3.nodes.find(n => n.name === m.name), p = bakeMesh(X53, m, node.pivot).positions, ring = weld(X53, p);
+      return { faces: m.faces, base: p, lengths: vertexLengths(p), ring, local: localMatrix(node), vn: normals(p, m.faces, ring, 3).vertexNormals,
+        pos: new Float32Array(p.length), cs: new Float32Array(p.length), sp: new Float32Array(2 * p.length / 3) };
+    });
+  }
+  // returns the draws in drawing order: { box, face, cs: [[x, y, z]...], sp: [x0, y0, ...] }
+  drawList(C, scales) {
+    const buckets = new Map();
+    this.boxes.forEach((b, bi) => {
+      breathe(b.base, b.lengths, scales[bi], 2, b.pos, 40);
+      b.fn = normals(b.pos, b.faces, b.ring, 1).faceNormals;
+      b.W = multiply(b.local, C, 0);
+      const cs = cameraSpace(multiply(b.local, projection(C, SCALE_X, SCALE_Y), 0), b.pos, b.cs);
+      const sp = project(cs, b.sp, 256, 192, 255.5, 191.5), faces = b.faces;
+      for (const f of frontFaces(cs, faces)) {
+        const vi = [faces[4 * f], faces[4 * f + 1], faces[4 * f + 2]], codes = vi.map(v => outcode(cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]));
+        if (codes[0] & codes[1] & codes[2]) continue;
+        let pc, ps;
+        if (!(codes[0] | codes[1] | codes[2])) { pc = vi.map(v => [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]]); ps = vi.flatMap(v => [sp[2 * v], sp[2 * v + 1]]); }
+        else {
+          pc = clipPolygon(vi.map(v => [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]])); if (!pc) continue;
+          ps = [...project(Float32Array.from(pc.flat()), new Float32Array(2 * pc.length), 256, 192, 255.5, 191.5)];
+        }
+        const depth = E.toF32(E.mul(E.add(E.add(r(pc[0][2]), r(pc[1][2]), 0), r(pc[2][2]), 0), r(THIRD), 0), 0);
+        const idx = E.roundInt(E.sub(r(4095), E.mul(r(DEPTH_SCALE), r(depth), 0), 0), 0);
+        if (idx < 0 || idx >= 0x1000) continue;
+        if (!buckets.has(idx)) buckets.set(idx, []);
+        buckets.get(idx).push({ box: bi, face: f, cs: pc, sp: ps, depth });
+      }
+    });
+    return [...buckets.keys()].sort((a, b) => a - b).flatMap(k => buckets.get(k));
+  }
+}
