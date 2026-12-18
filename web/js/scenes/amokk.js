@@ -4,6 +4,7 @@
 // depth-sorted scene draw (sort mode 1: 0x3cf50 face depth, 0x3ed00 buckets, 0x3ed70 walk) and the face drawers 0x466f0 (Box01)
 // and 0x483e0 (Box03); Box02 uses the flat additive drawer 0x45500 of slot 3.
 // x87: the whole slot runs after slot 3's face drawers, at CW 0xb3f (64-bit precision, round up) outside 0x3d000.
+// Surface: this part draws on the whole 512x384 back buffer (centre 255.5, 191.5); the screen shows its rows 64-319.
 import * as E from '../fpu64.js';
 import { multiply, rotateX, rotateY, translate } from '../three/matrix64.js';
 import { pow64 } from './glenz.js';
@@ -38,4 +39,17 @@ export function boxScales(tl, v) {
 export function camera(tl, height) {
   const angle = k => E.toF32(E.mul(r(tl), r(k), 2), 2);
   return multiply(multiply(rotateX(angle(0.002), 2), rotateY(angle(0.004), 2), 2), translate(0, height, 120), 2);
+}
+
+// environment mapping of Box01/Box03 (mesh flags +7 and +10): 0x3bc10 turns the load-time vertex normals (+0x20) by the rotation
+// part of the mesh matrix (+0xf8 = local * view) with normalised columns (0x43ef0 + 0x44180, round to nearest), into +0x2c; then
+// 0x3b5c0: (u, v) = f32(n'x * 128 + 128), f32(n'y * 128 + 128) (+0x38, +0x3c)
+import { normaliseColumns, rotationPart, transform } from '../three/matrix64.js';
+export function envCoords(W, vertexNormals, out) {
+  const R = rotationPart(normaliseColumns(W, 0)), q = [0, 0, 0];
+  for (let i = 0; i < vertexNormals.length / 3; i++) {
+    transform(R, vertexNormals[3 * i], vertexNormals[3 * i + 1], vertexNormals[3 * i + 2], 0, q);
+    out[2 * i] = Math.fround(Math.fround(q[0]) * 128 + 128); out[2 * i + 1] = Math.fround(Math.fround(q[1]) * 128 + 128);
+  }
+  return out;
 }
