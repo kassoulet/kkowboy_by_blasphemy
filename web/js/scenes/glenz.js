@@ -33,3 +33,26 @@ export function breathe(src, lengths, s, rc, out) {
   }
   return out;
 }
+
+// camera of the part (0x2f7f7-0x2f891): C = (rotateX(tl*0.003) * rotateY(tl*0.0091)) * translate(30, -10, 75), at the rounding
+// mode the frame starts with (rc 2 once the face drawers have run)
+import { multiply, rotateX, rotateY, translate, scale } from '../three/matrix64.js';
+export function camera(tl, rc) {
+  const angle = k => E.toF32(E.mul(r(tl), r(k), rc), rc);
+  const ry = rotateY(angle(0.0091), rc), rx = rotateX(angle(0.003), rc);
+  return multiply(multiply(rx, ry, rc), translate(30, -10, 75), rc);
+}
+// layer scales: 1, then *0.8 per layer (fmul by the double 0.8, stored as float32)
+export function layerScales(rc) { const s = [1]; for (let i = 1; i < 8; i++) s.push(E.toF32(E.mul(r(s[i - 1]), r(0.8), rc), rc)); return s; }
+// view matrix of layer i: scale(s_i) * C, computed after 0x3d000's finit (round to nearest)
+export const layerView = (C, s) => multiply(scale(s), C, 0);
+// the part's first frame (1290) runs its start (local time, camera) before any face drawer has set CW 0xb3f: the captured run's
+// CW 0 is still in force (24-bit precision, round to nearest), modelled by fpu24.js through matrix.js
+import * as X24 from '../fpu24.js';
+import * as M24 from '../matrix.js';
+export const localTime24 = (t, t0) => X24.sub(t, t0);
+export function camera24(tl) {
+  const angle = k => Math.fround(X24.mul(tl, k));
+  const ry = M24.rotateY(X24, angle(0.0091)), rx = M24.rotateX(X24, angle(0.003));
+  return M24.multiply(X24, M24.multiply(X24, rx, ry), M24.translate(30, -10, 75));
+}

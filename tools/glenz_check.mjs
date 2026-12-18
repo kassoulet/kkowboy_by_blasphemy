@@ -1,12 +1,14 @@
 // tools/glenz_check.mjs [FIRST LAST] : unit checks of the slot 3 pieces (web/js/scenes/glenz.js) against the recompile oracle.
 // The oracle can only be read between frames, so each per-layer step is checked on the state the last layer (7) leaves:
-//   vertex lengths (record +0x40 of mesh 0x782ad8, at the start snapshot), the breathing of layer 7 (positions of mesh 0x782adc).
+//   vertex lengths (record +0x40 of mesh 0x782ad8, at the start snapshot), the breathing of layer 7 (positions of mesh 0x782adc),
+//   its normalised face normals (0x3d000 with flags 1, face record +0x10).
 import fs from 'fs';
 import { createOracle } from '../re/oracle/oracle.mjs';
 import { load3ds } from '../web/js/three/load3ds.js';
-import { bakeMesh } from '../web/js/three/mesh.js';
+import { multiply } from '../web/js/three/matrix64.js';
+import { bakeMesh, weld, normals } from '../web/js/three/mesh.js';
 import * as X53 from '../web/js/fpu53.js';
-import { vertexLengths, localTime, layerScale, breathe } from '../web/js/scenes/glenz.js';
+import { vertexLengths, localTime, layerScale, breathe, camera, layerScales, layerView, localTime24, camera24 } from '../web/js/scenes/glenz.js';
 const FIRST = +(process.argv[2] || 1291), LAST = +(process.argv[3] || 1585);
 const mesh = load3ds(fs.readFileSync(new URL('../re/assets/OBJEKKT.3DS', import.meta.url))).meshes[0];
 const baked = bakeMesh(X53, mesh), n = baked.positions.length / 3;
@@ -15,12 +17,22 @@ const recs = m => { const va = o.rdu32(o.rdu32(m) + 0x14); return Array.from({ l
 const L = vertexLengths(baked.positions);
 let lbad = 0; recs(0x782ad8).forEach((v, i) => { if (!f32eq(o.rdf32(v + 0x40), L[i])) lbad++; });
 console.log(`vertex lengths (+0x40): ${lbad}/${n} differing`);
-o.goto(FIRST - 1); const out = new Float32Array(3 * n); let ok = 0, bad = 0;
+o.goto(FIRST - 1); const out = new Float32Array(3 * n); let ok = 0, bad = 0, nok = 0, nbad = 0, vok = 0, vbad = 0;
+const ring = weld(X53, baked.positions), nf = mesh.faces.length / 4;
 for (let k = FIRST; k <= LAST; k++) {
   o.step(); const { self, t } = o.lastRender;
   const tl = localTime(t, o.rdf64(self + 4), 2), s = layerScale(tl, 7, 2);
   breathe(baked.positions, L, s, 2, out);
   let nd = 0; recs(0x782adc).forEach((v, i) => { for (let c = 0; c < 3; c++) if (!f32eq(o.rdf32(v + 4 * c), out[3 * i + c])) nd++; });
   if (nd) { if (bad++ < 4) console.log(k, 'layer 7 positions differing', nd, 's', s); } else ok++;
+  { const C = k === 1290 ? camera24(localTime24(t, o.rdf64(self + 4))) : camera(tl, 2), V = layerView(C, layerScales(2)[7]), m = o.rdu32(0x782adc);
+    const local = Float32Array.from({ length: 16 }, (_, i) => o.rdf32(m + 0xb8 + 4 * i)), W = multiply(local, V, 0);
+    let nd = 0; for (let i = 0; i < 16; i++) if (!f32eq(o.rdf32(m + 0xf8 + 4 * i), W[i])) nd++;
+    if (nd) { if (vbad++ < 4) console.log(k, 'mesh +0xf8 floats differing', nd, [...W].join(' ')); } else vok++; }
+  const fn = normals(out, mesh.faces, ring, 1).faceNormals, fa = o.rdu32(o.rdu32(0x782adc) + 0x24); nd = 0;
+  for (let f = 0; f < nf; f++) { const rec = o.rdu32(fa + 4 * f); for (let c = 0; c < 3; c++) if (!f32eq(o.rdf32(rec + 0x10 + 4 * c), fn[3 * f + c])) nd++; }
+  if (nd) { if (nbad++ < 4) console.log(k, 'layer 7 face normals differing', nd); } else nok++;
 }
+console.log(`face normals 0x3d000 flags 1 (mesh 0x782adc +0x10), frames ${FIRST}-${LAST}: exact ${nok}, differing ${nbad}`);
+console.log(`camera * layer-7 scale, times the mesh's local matrix (+0xb8, read from memory) = mesh +0xf8: exact ${vok}, differing ${vbad}`);
 console.log(`breathing, layer 7 (mesh 0x782adc positions) frames ${FIRST}-${LAST}: exact ${ok}, differing ${bad}`);
