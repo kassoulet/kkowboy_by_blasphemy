@@ -327,3 +327,26 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   Not yet checked: the baked vertex positions (they differ from raw (x, -y, z) by up to 1.0e-3, because the bake 0x3dcb0 applies
   the pivot and the inverse local axes with matrix helpers 0x43ef0/0x44260/0x43df0/0x44070 at PC24, then computes per-vertex
   normals and face planes) and the keyframer tracks (not compared with the oracle's node objects). Next: port 0x3dcb0.
+
+## Session 21: the mesh bake (objekkt.3ds as the demo holds it after load)
+- **Axis swap**: the 3DS handlers store every file vector as (x, z, y): vertices (0x42cb0 pushes x, z, y to 0x3b340), the pivot
+  (0x43270), and the 0x4160 axes through the index table [0, 2, 1, 3] at 0x10709c (rows and columns swapped).
+- **Bake 0x3dcb0** (`web/js/three/mesh.js bakeMesh`): R = rotation part of the axes matrix (0x43ef0), B = R transposed (0x44260),
+  C = R*B (0x43b50), S = scale(1/C[0], 1/C[5], 1/C[10]) (0x44070), bake = ((translate(-origin) * B) * S) * translate(-pivot), stored
+  at mesh +0x78, then every vertex * bake (0x3ae50). Then face planes 0x3af80 (n = (v1-v0) x (v2-v0) as written, normalised, d = n.v0;
+  face +0x40), weld 0x3dbd0 (eps 0: rings of coincident vertices through +0x64), adjacency 0x3d8d0 (vertex face lists +0x5c/+0x60,
+  edge neighbours face +0x58: the last common face), normals 0x3d000 with flags 3 (face +0x10, vertex +0x20).
+- **Precision**: 0x3d000 starts with `finit` (CW 0x37f: 64-bit, nearest), so the load-time code does not run at the captured run's
+  CW 0. Normals are computed with fpu64.js pairs; the other steps use plain doubles (`fpu53.js`) because matrix.js takes numbers:
+  0 differing here, but doubles are a stand-in for the 64-bit model. With fpu24.js, 48/432 coordinates and the bake's m[13] are 1 ulp off.
+- **Check** `node tools/load3ds_check.mjs` (and `782adc`, the second objekkt.3ds copy) against the oracle's start snapshot, which is
+  taken after all loads: counts + all face indices 0 differing; axes + bake matrices 0/32 floats; positions 0/432; face planes
+  0/1136; rings + vertex face lists + edge neighbours 0/1992; face and vertex normals 0/1284. objekkt.3ds has no coincident
+  vertices, so the weld only makes one-vertex rings: the merge path is not exercised by this mesh. The keyframer tracks are parsed
+  but not compared with the oracle's node objects.
+- Each step was committed and pushed: 9679c23, 551f541, and this one. Pages deploys succeeded. `port_test 1 1289` was re-run before
+  each commit: 417 + 632 + 240 exact.
+- Pushing over ssh hangs from this machine (port 22). Pushes went over HTTPS with gh as the credential helper:
+  `git -c credential.helper= -c credential.helper='!gh auth git-credential' push https://github.com/kassoulet/kkowboy_by_blasphemy.git HEAD:main`.
+- Next for slot 3: the per-frame engine. 0x3d000 again (on transformed vertices?), 0x3ee30, 0x43f80, the sort/draw 0x3ea80 and the
+  face draw classes (fldcw 0xb3f: fpu64.js with RC up), the keyframer evaluation, then the scene body 0x2f540.

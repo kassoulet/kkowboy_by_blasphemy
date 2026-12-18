@@ -4,7 +4,7 @@
 //   R = rotation part of the axes matrix (0x43ef0), B = R transposed (0x44260), C = R * B (0x43b50),
 //   S = scale(1/C[0], 1/C[5], 1/C[10]) (0x44070), T1 = translate(-pivot), T2 = translate(-origin) (0x43df0),
 //   bake = ((T2 * B) * S) * T1, every vertex = vertex * bake (0x3ae50).
-// All of it runs at load time, under the x87 model X: fpu53.js (load-time precalc ran in double/extended precision, not at the
+// All of it runs at load time, under the x87 model X: fpu53.js (doubles standing in for the CW 0x37f the loads ran at; not at the
 // captured run's CW 0; fpu24.js gives 48 of 432 coordinates 1 ulp off).
 import { identity, multiply, transform } from '../matrix.js';
 const F = Math.fround;
@@ -81,4 +81,42 @@ export function adjacency(faces, ring) {
     for (const g of a) for (const h of b) if (g === h && g !== f) neighbours[3 * f + c] = g;
   }
   return { vertexFaces, neighbours };
+}
+
+// normals 0x3d000 (the bake calls it with flags 3). It starts with finit: control word 0x37f, 64-bit precision, round to nearest,
+// so it is computed here with the 64-bit model (fpu64.js, rc 0) and float32 stores.
+//   face normal (face record +0x10) = (v2 - v0) x (v1 - v0) per component as the demo writes it (not normalised yet);
+//   flags & 2: vertex normal (record +0x20) = sum of the normals of the faces touching any vertex of its ring, then normalised
+//              (when its length is > 0: n * (1 / |n|), |n| stored as float32 first);
+//   flags & 1: face normals normalised the same way.
+import * as E from '../fpu64.js';
+export function normals(positions, faces, ring, flags = 3) {
+  const F32 = Math.fround, P = positions, nf = faces.length / 4, nv = ring.length;
+  const r = x => E.ext(x), f32 = v => E.toF32(v, 0);
+  const sub = (a, b) => f32(E.sub(r(a), r(b), 0)), add = (a, b) => f32(E.add(r(a), r(b), 0));
+  const cross = (p, q, s, t) => f32(E.sub(E.mul(r(p), r(q), 0), E.mul(r(s), r(t), 0), 0));
+  const faceNormals = new Float32Array(3 * nf), vertexNormals = new Float32Array(3 * nv);
+  for (let f = 0; f < nf; f++) {
+    const i0 = 3 * faces[4 * f], i1 = 3 * faces[4 * f + 1], i2 = 3 * faces[4 * f + 2];
+    const a = [0, 1, 2].map(c => sub(P[i1 + c], P[i0 + c])), b = [0, 1, 2].map(c => sub(P[i2 + c], P[i0 + c]));
+    faceNormals[3 * f] = cross(b[1], a[2], a[1], b[2]);
+    faceNormals[3 * f + 1] = cross(b[2], a[0], a[2], b[0]);
+    faceNormals[3 * f + 2] = cross(b[0], a[1], a[0], b[1]);
+  }
+  const normalise = (N, i) => {
+    const sq = E.add(E.add(E.mul(r(N[i + 1]), r(N[i + 1]), 0), E.mul(r(N[i]), r(N[i]), 0), 0), E.mul(r(N[i + 2]), r(N[i + 2]), 0), 0);
+    const len = f32(E.sqrt(sq, 0));
+    if (!(len > 0)) return;
+    const inv = E.div(r(1), r(len), 0);
+    for (let c = 0; c < 3; c++) N[i + c] = f32(E.mul(r(N[i + c]), inv, 0));
+  };
+  if (flags & 2) {
+    for (let f = 0; f < nf; f++) for (let c = 0; c < 3; c++) {
+      const v0 = faces[4 * f + c]; let v = v0;
+      do { for (let k = 0; k < 3; k++) vertexNormals[3 * v + k] = add(vertexNormals[3 * v + k], faceNormals[3 * f + k]); v = ring[v]; } while (v !== v0);
+    }
+    for (let v = 0; v < nv; v++) normalise(vertexNormals, 3 * v);
+  }
+  if (flags & 1) for (let f = 0; f < nf; f++) normalise(faceNormals, 3 * f);
+  return { faceNormals, vertexNormals };
 }
