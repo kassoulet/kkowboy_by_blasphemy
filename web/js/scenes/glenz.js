@@ -56,3 +56,8 @@ export function camera24(tl) {
   const ry = M24.rotateY(X24, angle(0.0091)), rx = M24.rotateX(X24, angle(0.003));
   return M24.multiply(X24, M24.multiply(X24, rx, ry), M24.translate(30, -10, 75));
 }
+// projection set-up of the scene draw 0x3ea80 (start): screen centre (w/2 - 0.5, h/2 - 0.5) at 0x17e3cac; the scene keeps the view
+// matrix (+0x40) and view * scale(sx, sy, 1) (+0x80; sx, sy = the scene's projection scales at +0xc/+0x10); each mesh's matrices
+// are local * view (+0xf8) and local * (view * scale) (+0x138). Round to nearest (after 0x3d000's finit).
+export function projection(V, sx, sy) { const S = new Float32Array(16); S[0] = sx; S[5] = sy; S[10] = 1; S[15] = 1; return multiply(V, S, 0); }
+export const screenCentre = (w, h) => [(w >> 1) - 0.5, (h >> 1) - 0.5];
