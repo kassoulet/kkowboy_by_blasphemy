@@ -350,3 +350,39 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   `git -c credential.helper= -c credential.helper='!gh auth git-credential' push https://github.com/kassoulet/kkowboy_by_blasphemy.git HEAD:main`.
 - Next for slot 3: the per-frame engine. 0x3d000 again (on transformed vertices?), 0x3ee30, 0x43f80, the sort/draw 0x3ea80 and the
   face draw classes (fldcw 0xb3f: fpu64.js with RC up), the keyframer evaluation, then the scene body 0x2f540.
+
+## Session 22: slot 3 per-frame engine, first pieces (render 0x2f540)
+- **Render structure** (0x2f540): local time tl = t - t0 (double), five gradients into the layer palettes, glenzb expanded (0x3aa20),
+  camera C = (rotateX(tl*0.003) * rotateY(tl*0.0091)) * translate(30, -10, 75), light = (0, 0, 1) * transpose3(0x44180(C)). Then
+  8 layers, i = 0..7:
+  1. Breathing: mesh 0x782adc = 0x782ad8 * ((|v| - 100) * s_i + 100) / |v|, with s_i = f32(sin(tl*0.02 - 0.4 i) * 0.3 + 2.2).
+  2. 0x3d000 with flags 1 (face normals): its finit switches to CW 0x37f (round to nearest).
+  3. 0x3ee30 -> 0x3d620 per mesh: keyframer local matrix (0x3b740), flat colour per face (face +0x50).
+  4. View V = scale(0.8^i) * C, then the scene draw 0x3ea80 (projection set-up, then 0x423f0, 0x4a870, 0x3ec80 / 0x3ed70, 0x3fca0,
+     and the face drawers, whose fldcw 0xb3f sets round-up again).
+- **Rounding modes observed per step.**
+  - Breathing and the camera run at round-up (CW 0xb3f, left by the previous layer's or frame's faces).
+  - 0x3d000 and everything after it up to the first face drawn run at round to nearest.
+  - Frame 1290's start (tl, camera) still runs at the captured run's CW 0 (24-bit; fpu24.js + matrix.js); its layer 7 already runs
+    at round-up.
+  - Checked by flipping the mode: breathing with rc 0 gives 10/10 frames differing; camera with rc 0 gives 50/50.
+- **Ported** (`web/js/scenes/glenz.js`, `web/js/three/matrix64.js`: the matrix ops on fpu64 pairs, stored by rc): vertexLengths,
+  localTime, layerScale, breathe, camera (+ camera24 for frame 1290), layerScales, layerView, projection, screenCentre.
+- **Check** `node tools/glenz_check.mjs 1290 1585`. The oracle can only be read between frames, so each step is checked on the
+  state layer 7 leaves:
+  - vertex lengths (+0x40): 0/144;
+  - breathing positions: 296/296 frames;
+  - face normals: 296/296;
+  - scene +0x40 (view), scene +0x80 (view * scale(sx, sy, 1), sx/sy read from the scene object), mesh +0xf8 and +0x138, centre
+    0x17e3cac/b0 (255.5, 127.5): 296/296.
+  Layers 0-6 are not observable this way. The mesh's local matrix +0xb8 (keyframer 0x3b740: tracks 0x40dc0/0x41040/0x419a0, about
+  740 lines) is read from memory, not computed.
+- Commits, each pushed with Pages OK: 9771d52 (breathing), 5d54531 (normals/camera/view), 7748a92 (projection set-up).
+- **Next**:
+  - keyframer 0x3b740;
+  - light vector (0x44180) and face colours 0x3d620 (acos = pi/2 (80-bit) - atan2(x, sqrt(1-x^2)), index fistp at round to nearest
+    & 0xff into the layer palette);
+  - layer palettes (gradients 0x50380, 0x368f0);
+  - glenzb background 0x3aa20;
+  - the scene draw internals and face drawers (0x44320-0x49720);
+  - then wire slot 3 into demo.js and port_test.
