@@ -2,7 +2,7 @@
 // The oracle can only be read between frames, so each per-layer step is checked on the state the last layer (7) leaves:
 //   vertex lengths (record +0x40 of mesh 0x782ad8, at the start snapshot), the breathing of layer 7 (positions of mesh 0x782adc),
 //   its normalised face normals (0x3d000 with flags 1, face record +0x10).
-import fs from 'fs';
+import fs from 'fs'; let cueN = 0; const RCP = +(process.env.RCP ?? 2);
 import { createOracle } from '../re/oracle/oracle.mjs';
 import { load3ds } from '../web/js/three/load3ds.js';
 import { multiply, normaliseColumns, rotationPart } from '../web/js/three/matrix64.js';
@@ -61,4 +61,26 @@ console.log(`breathing, layer 7 (mesh 0x782adc positions) frames ${FIRST}-${LAST
     frames++; distinct += byIdx.size; if (nd) { if (bad++ < 4) console.log(k, 'shading inconsistencies', nd); }
   }
   console.log(`flat shading 0x3d620 (index -> colour consistency, face normals and rotation read from memory): ${frames - bad}/${frames} frames consistent, ${(distinct / frames).toFixed(1)} distinct indices per frame`);
+}
+// exact face colours: part state replayed from the cues (setup at the part start, events at the oracle's cue times read from the
+// part object), brightness, layer colours and the layer-7 palette, indexed by shadeIndex
+{
+  const G = await import('../web/js/scenes/glenz.js');
+  const st = new G.GlenzState(); let frames = 0, bad = 0, skipped = 0;
+  o.goto(1289);
+  for (let k = 1290; k <= LAST; k++) {
+    o.step(); const { self, t } = o.lastRender, p = 0x782ae8;
+    if (k === 1290) st.setup(o.rdf64(p + 4));
+    // cue detection from the part object (the timeline's cue counts are wired later): a changed flash/fade time = an event
+    if (o.rdf64(p + 0x14) !== st.flashTime) st.event([0xa18, 0xa1c, 0xa2a, 0xb0a, 0xb18, 0xb1c, 0xb2a][cueN++], o.rdf64(p + 0x14));
+    if (o.rdf64(p + 0x34) !== st.fadeTime) st.event(0xb30, o.rdf64(p + 0x34));
+    if (k < FIRST || k === 1290) { skipped++; continue; }
+    const tl = G.localTime(t, st.t0, 2), L = G.lightVector(G.camera(tl, 2), 2);
+    const pal = G.layerPalette(G.layerColours(st.brightness(t, RCP), RCP), 7, RCP);
+    const R = Float32Array.from({ length: 16 }, (_, i) => o.rdf32(0x17e3d18 + 4 * i)), fa = o.rdu32(o.rdu32(0x782adc) + 0x24);
+    let nd = 0;
+    for (let f = 0; f < nf; f++) { const rec = o.rdu32(fa + 4 * f); if (o.rdu32(rec + 0x50) !== pal[G.shadeIndex([0, 1, 2].map(c => o.rdf32(rec + 0x10 + 4 * c)), R, L)]) nd++; }
+    frames++; if (nd) { if (bad++ < 4) console.log(k, 'face colours differing', nd); }
+  }
+  console.log(`face colours (face +0x50 = layer-7 palette[shadeIndex]) frames ${Math.max(FIRST, 1291)}-${LAST}: exact ${frames - bad}, differing ${bad}`);
 }

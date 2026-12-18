@@ -86,3 +86,65 @@ export function shadeIndex(normal, R, L) {
   v = E.mul(E.mul(v, r(126), 0), r(0.6366197723675814), 0);
   return E.fist(E.sub(r(128), v, 0), 0) & 0xff;
 }
+
+// ---- flash and palettes (round-up era; frame 1290's start, at CW 0, is not modelled here) ----
+// Watcom pow 0x50c00 for a non-integer exponent (0x50d09 + exp 0x61272): l = fyl2x(|x|, ln2*y) (raw), y2 = l*log2(e),
+// n = frndint(y2) by rc, 2^(y2-n) - 1 (raw f2xm1), + 1, * 2^n; returned through a double store
+export function pow64(x, y, rc) {
+  const ly = E.mul(r(Math.LN2), y, rc), l = E.fyl2x(r(Math.abs(x)), ly);
+  const y2 = E.mul(l, r(Math.LOG2E), rc), n = E.roundInt(y2, rc);
+  const v = E.add(r(1), E.f2xm1(E.sub(y2, r(n), rc)), rc);
+  return E.toF64({ h: v.h * 2 ** Math.trunc(n), l: v.l * 2 ** Math.trunc(n) }, rc);
+}
+// part state (setup 0x2f4b0, music cues 0x2faf0)
+export class GlenzState {
+  setup(t0) { this.t0 = t0; this.flashTime = t0; this.flashAmp = 0; this.flashRate = 0.01; this.base = 0.5; this.fadeTime = t0; this.fadeRate = 0; }
+  event(pos, time) {
+    const amp = { 0xa18: 0.5, 0xa1c: 0.5, 0xa2a: 0.7, 0xb0a: 0.8, 0xb18: 0.5, 0xb1c: 0.5, 0xb2a: 0.7 }[pos];
+    if (amp !== undefined) { this.flashAmp = amp; this.flashRate = 0.038; this.flashTime = time; }
+    if (pos === 0xb30) { this.base = 0.5; this.fadeRate = -0.0022; this.fadeTime = time; }
+  }
+  // brightness w = (base + (t - fadeTime)*fadeRate) + flashAmp * 0.5^((t - flashTime)*flashRate), 0 when not positive
+  brightness(t, rc) {
+    const tB = E.toF64(E.sub(r(t), r(this.flashTime), rc), rc);
+    const p = pow64(0.5, E.mul(r(tB), r(this.flashRate), rc), rc);
+    const v1 = E.toF64(E.mul(r(this.flashAmp), r(p), rc), rc);
+    const fade = E.toF64(E.mul(E.sub(r(t), r(this.fadeTime), rc), r(this.fadeRate), rc), rc);
+    const w = E.toF64(E.add(E.add(r(this.base), r(fade), rc), r(v1), rc), rc);
+    return 0 < w ? w : 0;
+  }
+}
+// gradient 0x50380 into an RGB byte palette (3 bytes per entry), entries start..start+count-1, at the 64-bit model
+export function gradient64(pal, from, to, start, count, rc) {
+  const inv = E.div(r(1), r(count), rc);
+  const d = [0, 1, 2].map(c => E.toF32(E.mul(E.sub(r(to[c]), r(from[c]), rc), inv, rc), rc));
+  const v = [0, 1, 2].map(c => E.toF32(E.add(r(from[c]), r(0.5), rc), rc));
+  for (let i = 0; i < count; i++) for (let c = 0; c < 3; c++) {
+    pal[3 * (start + i) + c] = Math.trunc(v[c]) & 0xff;
+    v[c] = E.toF32(E.add(r(v[c]), r(d[c]), rc), rc);
+  }
+  return pal;
+}
+// the 8 layer colours (render 0x2f5b5-0x2f6fc) from the brightness w: b = f32(w*1.4); entries 0-7 of a small palette
+export function layerColours(w, rc) {
+  const f = x => E.toF32(x, rc), third = r(Math.fround(1 / 3));
+  const b = f(E.mul(r(w), r(1.4), rc));
+  const P = new Uint8Array(24);
+  gradient64(P, [0, 23, 83], [73, 73, 73], 0, 8, rc);
+  const b5 = f(E.mul(E.mul(r(b), r(5), rc), third, rc)), b150 = f(E.mul(E.mul(r(b), r(150), rc), third, rc));
+  const b220 = E.mul(r(b), r(220), rc), b220f = f(b220), b220t = f(E.mul(b220, third, rc));
+  const b90 = f(E.mul(E.mul(r(b), r(90), rc), third, rc));
+  gradient64(P, [b220t, b90, b5], [b220t, b150, b5], 0, 2, rc);
+  const h = f(E.mul(r(b220f), r(0.5), rc));
+  gradient64(P, [b220t, b150, b5], [h, h, h], 2, 6, rc);
+  return P;
+}
+// palette of layer i (0x2f712-0x2f7e1, 0x342f0, 0x368f0): 0-127 black, 128-255 black -> the layer colour; dwords & 0xfefeff
+export function layerPalette(P, i, rc) {
+  const Q = new Uint8Array(768);
+  gradient64(Q, [0, 0, 0], [0, 0, 0], 0, 128, rc);
+  gradient64(Q, [0, 0, 0], [P[3 * i], P[3 * i + 1], P[3 * i + 2]], 128, 128, rc);
+  const T = new Uint32Array(256);
+  for (let k = 0; k < 256; k++) T[k] = ((Q[3 * k] << 16 | Q[3 * k + 1] << 8 | Q[3 * k + 2]) & 0xfefeff) >>> 0;
+  return T;
+}
