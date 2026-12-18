@@ -5,7 +5,7 @@
 import fs from 'fs';
 import { createOracle } from '../re/oracle/oracle.mjs';
 import { load3ds } from '../web/js/three/load3ds.js';
-import { multiply } from '../web/js/three/matrix64.js';
+import { multiply, normaliseColumns, rotationPart } from '../web/js/three/matrix64.js';
 import { bakeMesh, weld, normals } from '../web/js/three/mesh.js';
 import * as X53 from '../web/js/fpu53.js';
 import { vertexLengths, localTime, layerScale, breathe, camera, layerScales, layerView, localTime24, camera24, projection, screenCentre } from '../web/js/scenes/glenz.js';
@@ -30,6 +30,7 @@ for (let k = FIRST; k <= LAST; k++) {
     const sc = o.rdu32(0x782ad4), P = projection(V, o.rdf32(sc + 0xc), o.rdf32(sc + 0x10)), WP = multiply(local, P, 0);
     let nd = 0; for (let i = 0; i < 16; i++) { if (!f32eq(o.rdf32(m + 0xf8 + 4 * i), W[i])) nd++; if (!f32eq(o.rdf32(sc + 0x40 + 4 * i), V[i])) nd++;
       if (!f32eq(o.rdf32(sc + 0x80 + 4 * i), P[i])) nd++; if (!f32eq(o.rdf32(m + 0x138 + 4 * i), WP[i])) nd++; }
+    const NR = rotationPart(normaliseColumns(local, 0)); for (let i = 0; i < 16; i++) if (!f32eq(o.rdf32(0x17e3d18 + 4 * i), NR[i])) nd++;
     const [cx, cy] = screenCentre(512, 256); if (o.rdf32(0x17e3cac) !== cx || o.rdf32(0x17e3cb0) !== cy) nd++;
     if (nd) { if (vbad++ < 4) console.log(k, 'mesh +0xf8 floats differing', nd, [...W].join(' ')); } else vok++; }
   const fn = normals(out, mesh.faces, ring, 1).faceNormals, fa = o.rdu32(o.rdu32(0x782adc) + 0x24); nd = 0;
@@ -37,5 +38,5 @@ for (let k = FIRST; k <= LAST; k++) {
   if (nd) { if (nbad++ < 4) console.log(k, 'layer 7 face normals differing', nd); } else nok++;
 }
 console.log(`face normals 0x3d000 flags 1 (mesh 0x782adc +0x10), frames ${FIRST}-${LAST}: exact ${nok}, differing ${nbad}`);
-console.log(`view (camera * layer-7 scale; scene +0x40), projection (scene +0x80), mesh +0xf8 / +0x138 (local matrix +0xb8 read from memory), centre: exact ${vok}, differing ${vbad}`);
+console.log(`view (camera * layer-7 scale; scene +0x40), projection (scene +0x80), mesh +0xf8 / +0x138 (local matrix +0xb8 read from memory), centre, shading rotation 0x17e3d18 (0x44180 + 0x43ef0 of +0xb8): exact ${vok}, differing ${vbad}`);
 console.log(`breathing, layer 7 (mesh 0x782adc positions) frames ${FIRST}-${LAST}: exact ${ok}, differing ${bad}`);

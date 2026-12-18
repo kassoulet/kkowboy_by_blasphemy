@@ -26,3 +26,14 @@ export function transform(M, x, y, z, rc, out) {
   for (let c = 0; c < 3; c++) out[c] = E.toF32(E.add(E.add(E.add(E.mul(r(y), r(M[4 + c]), rc), E.mul(r(x), r(M[c]), rc), rc), E.mul(r(z), r(M[8 + c]), rc), rc), r(M[12 + c]), rc), rc);
   return out;
 }
+// 0x44180: the matrix with its first three columns scaled to unit length: M * scale(1/|col0|, 1/|col1|, 1/|col2|), each length
+// sqrt((a^2 + b^2) + c^2) in the routine's order (0x440f0: rows 1, 0, 2; 0x44120 / 0x44150: rows 0, 1, 2), 1/len stored as float32.
+// (The demo uses it as the "inverse" of a rotation matrix. Order M*S vs S*M: column scaling read from the code's lengths; the
+// oracle check, on a pure rotation, cannot tell the two apart.)
+export function normaliseColumns(M, rc) {
+  const sq = (i, j, k) => E.add(E.add(E.mul(r(M[i]), r(M[i]), rc), E.mul(r(M[j]), r(M[j]), rc), rc), E.mul(r(M[k]), r(M[k]), rc), rc);
+  const inv = [sq(4, 0, 8), sq(1, 5, 9), sq(2, 6, 10)].map(s => E.toF32(E.div(r(1), E.sqrt(s, rc), rc), rc));
+  const S = identity(); S[0] = inv[0]; S[5] = inv[1]; S[10] = inv[2];
+  return multiply(M, S, rc);
+}
+export const rotationPart = M => { const m = identity(); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) m[i * 4 + j] = M[i * 4 + j]; return m; };

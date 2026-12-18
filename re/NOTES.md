@@ -386,3 +386,7 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   - glenzb background 0x3aa20;
   - the scene draw internals and face drawers (0x44320-0x49720);
   - then wire slot 3 into demo.js and port_test.
+- Addendum: 0x44180 is not a general inverse. It scales the first three columns to unit length: M * scale(1/|col j|), lengths
+  computed by 0x440f0/0x44120/0x44150, 1/len stored as float32. Ported as `matrix64.js normaliseColumns`.
+  The shading rotation 0x17e3d18 = rotation part of normaliseColumns(mesh +0xb8) at round to nearest: 296/296 frames exact.
+  On this pure rotation the check cannot tell M*S from S*M; column order is taken from the code's length sums.
