@@ -178,3 +178,19 @@ export function project(cs, out, halfW = 256, halfH = 128, cx = 255.5, cy = 127.
   return out;
 }
 export const faceDepth = (cs, a, b, c) => E.toF32(E.mul(E.add(E.add(r(cs[3 * a + 2]), r(cs[3 * b + 2]), 0), r(cs[3 * c + 2]), 0), r(Math.fround(1 / 3)), 0), 0);
+
+// back-face test 0x3c2d9 (round to nearest): a = v2 - v0, b = v1 - v0 (camera space, float32), n = b x a (float32 components),
+// the face is dropped when n . v0 < 0. Returns the kept face numbers in face order (the clipper path for faces with vertices
+// outside the view, 0x3c3db, is not ported: no vertex of the last layer is ever outside in this scene)
+export function frontFaces(cs, faces) {
+  const f = x => E.toF32(x, 0), keep = [];
+  for (let k = 0; k < faces.length / 4; k++) {
+    const i0 = 3 * faces[4 * k], i1 = 3 * faces[4 * k + 1], i2 = 3 * faces[4 * k + 2];
+    const a = [0, 1, 2].map(c => f(E.sub(r(cs[i2 + c]), r(cs[i0 + c]), 0))), b = [0, 1, 2].map(c => f(E.sub(r(cs[i1 + c]), r(cs[i0 + c]), 0)));
+    const n = [f(E.sub(E.mul(r(b[1]), r(a[2]), 0), E.mul(r(a[1]), r(b[2]), 0), 0)), f(E.sub(E.mul(r(b[2]), r(a[0]), 0), E.mul(r(a[2]), r(b[0]), 0), 0)),
+      f(E.sub(E.mul(r(b[0]), r(a[1]), 0), E.mul(r(a[0]), r(b[1]), 0), 0))];
+    const dot = E.add(E.add(E.mul(r(n[1]), r(cs[i0 + 1]), 0), E.mul(r(n[0]), r(cs[i0]), 0), 0), E.mul(r(n[2]), r(cs[i0 + 2]), 0), 0);
+    if (!(0 > dot.h + dot.l)) keep.push(k);
+  }
+  return keep;
+}
