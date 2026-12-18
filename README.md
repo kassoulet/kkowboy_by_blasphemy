@@ -35,17 +35,30 @@ port is rendered chained from golden frame 1, state carried across parts). Scene
 | 0 | 1-417 | opening sun (`scenes/sun.js`) | **exact 417/417** |
 | 1 | 418-1049 | "purple + blasphemy" (`scenes/purple.js`) | **exact 632/632** |
 | 2 | 1050-1289 | warped grid, green feedback (`scenes/warp.js`) | **exact 240/240** |
-| 3-12 | 1290-5818 | | not ported; the 64-bit-precision x87 model they need is written and checked (`web/js/fpu64.js`, `node tools/fpu64_check.mjs`: 5,000,000 results equal to the oracle runtime's model, 0 differing); slot 3 surveyed; 3DS reader `web/js/three/load3ds.js` + mesh bake `web/js/three/mesh.js` (0x3dcb0 positions part) exact: `node tools/load3ds_check.mjs` (and `... 782adc` for the second copy): objekkt.3ds counts, all 284 faces' vertex indices, the axes and bake matrices (32 floats) and the 432 baked vertex coordinates equal to the oracle's loaded meshes, 0 differing (load-time precalc at double precision, `fpu53.js`; at 24-bit, 48 coordinates are 1 ulp off); face planes 0x3af80 0/1136 floats, weld 0x3dbd0 + adjacency 0x3d8d0 (rings, vertex face lists, edge neighbours) 0/1992 differing (objekkt.3ds has no coincident vertices, so the weld only links each vertex to itself), face and vertex normals 0x3d000 0/1284 (the load-time mesh is complete and exact; NOTES Session 21); not checked yet: the keyframer tracks; slot 3 per-frame engine started (`web/js/scenes/glenz.js`, `web/js/three/matrix64.js`): `node tools/glenz_check.mjs 1290 1585` = breathing of the mesh, face normals, camera/view/projection matrices, screen centre and the shading rotation (0x44180 column normalisation) exact on 296/296 frames, as left by the last layer (7) of each frame (layers 0-6 are not observable between frames; the keyframer's local matrix is read from memory) (NOTES Session 22); not ported: keyframer 0x3b740, face colours 0x3d620, layer palettes, glenzb background, the scene draw/face drawers, so slot 3 renders no frame yet (`re/NOTES.md` Session 20) |
+| 3 | 1290-1585 | eight translucent breathing glenz layers of objekkt.3ds over the glenzb.png blueprint (`scenes/glenz.js`, `three/*.js`) | **exact 296/296** |
+| 4-12 | 1586-5818 | | not ported |
 
-Check: `node tools/port_test.mjs 1 1289` (36 s): the port runs chained from frame 1 and every frame 1-1289 equals the oracle's 512x256
-frame (the oracle itself equals the golden on frames 3-1289, checked in the same run); which part renders and the clock it gets equal the
-oracle's render call on all 1289 frames. Port speed in node: 10.0 ms/frame on average over frames 1-1289. Slot 2's pieces have unit
-checks against the oracle's memory too (`node tools/warp_check.mjs`).
+Check: `node tools/port_test.mjs 1 1585` (29 s): the port runs chained from frame 1 and every frame 1-1585 equals the oracle's 512x256
+frame (the oracle itself equals the golden on frames 3-1585, checked in the same run); which part renders and the clock it gets equal the
+oracle's render call on all 1585 frames. Port speed in node: 6.7 ms/frame on average over frames 1-1585 (slot 3: about 10 ms/frame).
+Unit checks against the oracle's memory: slot 2 `node tools/warp_check.mjs`; slot 3 `node tools/load3ds_check.mjs` (3DS reader, mesh
+bake, face planes, weld/adjacency, normals: 0 differing), `node tools/glenz_check.mjs 1290 1585` (breathing, normals, keyframer local
+matrix, camera/view/projection, camera-space vertices, screen coordinates, back-face face list, shading rotation, face colours from the
+flash state + gradients + layer palette, background: 296/296 or 295/295 frames, as left by the last layer of each frame, layers 0-6 not
+being observable in memory), `node tools/glenz_frame_check.mjs 1290 1585` (whole frames drawn by `GlenzScene` with the flash state set
+from the oracle: 296/296 exact), `node tools/fpu64_check.mjs` (the 64-bit x87 model: 5,000,000 results, 0 differing).
+
+Slot 3's x87 state is part of the port: the load-time precalc runs at CW 0x37f (double precision, `fpu53.js`), frame 1290 starts at the
+captured CW 0 (24-bit), and from its first face drawer on (fldcw 0xb3f) the demo runs at 64-bit precision rounding up, except inside
+0x3d000 (finit: round to nearest) until the next drawer; the demo clock itself switches to the 64-bit round-up computation
+(`timeline.js clock64`). Music cues whose tick count is exactly a frame's start count reach the part on the next frame (measured on two
+slot 3 cues; the rule is a fit to the oracle, not derived from the main loop).
 
 What is not exact / not checked: frames 1-2 match the oracle but not the golden (known golden artefact, above); the slot-0 state at golden
 frame 0 (the capture starts mid-scene: radius scale + 9216 point radii) is data from the snapshot (`web/js/data/intro_state.js`); the
 script's tick counts (part starts, music cues) are measured on the oracle, not yet derived from the XM; the port is not in the player yet
-and has not run in a browser. Scenes 0-2 run with the x87 control word the emulator left (0 = 24-bit precision), which degrades the
+and has not run in a browser; slot 3's frustum clipper (0x3c3e3) is checked only through the final pixels.
+Scenes 0-2 run with the x87 control word the emulator left (0 = 24-bit precision), which degrades the
 magic-number tricks: the logo blender's background terms (slot 0), and the curve plotter's fixed-point conversion, which sends every
 splat of the curves of slots 1 and 2 to the top-left 2x2 pixels, and the slot 2 warp's bilinear blend keeps only the green channel (only pixel (1,1) survives the flip's border). The port reproduces the
 golden, so it shows these artefacts too (a real PC would show the curve and blend the logo edges differently; not checked on hardware).

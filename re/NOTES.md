@@ -399,3 +399,37 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   The layer palette is freed by frame end, so `glenz_check` only tests that the index determines the colour (face +0x50).
   Result: 295/295 frames consistent, about 103 distinct indices among 284 faces. Shifting the light's time by 3 breaks it (0/30).
   Round to nearest instead of up also passes (295/295), so the check cannot see 1-ulp errors. That needs the palettes (next).
+
+## Session 23: slot 3 rendering, frames 1-1585 exact chained
+- Keyframer: `web/js/three/keyframer.js` (single-key tracks: quaternion from angle/axis, 0x44920 matrix in the code's operation order,
+  local = R * S(sx, sz, sy) * T(px, pz, py) at round to nearest). `glenz_check` compares it with mesh +0xb8: 296/296 (Object.is).
+- Flash state (setup 0x2f4b0, event 0x2faf0) as `GlenzState`; brightness w = (base + (t - fadeTime) * fadeRate) + flashAmp *
+  0.5^((t - flashTime) * flashRate) (Watcom pow, exp path), the three gradients (0x50380 / 0x368f0) and the per-layer 256-entry palette
+  (`layerColours`, `layerPalette`). Face colours (face +0x50 of layer 7) exact 295/295 frames (1290 skipped in that check); at t+1 180
+  frames differ, so the check has teeth; RCP=0 (palette maths at round to nearest) also passes: the palette rounding mode is not observed.
+- Background 0x3aa20: glenzb.png expanded through its PLTE (R<<16|G<<8|B, no mask); 0/131072 index bytes and 0/768 palette bytes
+  differ from the oracle's picture object.
+- Per layer, after 0x3d000: 0x3bc10 camera space (v * mesh +0x138), 0x3ce50 perspective (x = 256*x*(1/z) + 255.5, y = 127.5 -
+  128*y*(1/z)), back-face test 0x3c2d9 (n = b x a in float32, dropped when n.v0 < 0), all exact on layer 7 (296/296; face list
+  equal in content and order). Sort mode of this scene is 0: faces are drawn in face order straight from 0x3cfc0 through
+  scene +0xc0 = 0x3ed60 (the depth bucket insert 0x3ed00 / walk 0x3ed70 and face depth 0x3cf50 are not used here, not ported).
+- Clipper 0x3c3e3 for front faces with some vertex outside |x| <= z, |y| <= z (flags 0x3bd70; no near plane): Sutherland-Hodgman,
+  planes 1, 2, 4, 8, new points by 0x3bdc0 (p = f32(f32(f32(1-t)*a) + f32(f32(t)*b)), t a double). Faces whose vertices all share an
+  outside flag are dropped. Layers 0-2 clip on every frame of the scene, layer 3 on 27 frames, layers 4-7 never.
+- Drawer 0x45500 (fldcw 0xb3f): flat polygon, saturating add of (pixel & 0xfefeff) + colour, two edge walkers from the top vertex,
+  x = (ceil(ya) - ya) * slope + xa then += slope, float32 stores, spans [ceil(xl), ceil(xr)). Ported as `drawFlat`.
+- Found with a face log (hook on the oracle's indirect calls, R.H.ind at 0x45500, reading the face's points and colour): every draw
+  differed by ~1e-4 because the frame time was wrong. From slot 3's first face drawer on, the clock 0x1de70 runs at CW 0xb3f: t =
+  count * 100 / 70 at 64-bit precision rounded up, kept as a double (5252.857142857143, not the float32 5252.85693359375).
+  `timeline.js clock64`. Frame 1290's time and the slot's t0 (5241.4287109375) still come from the 24-bit clock.
+- `node tools/glenz_frame_check.mjs 1290 1585` (whole frames, flash state from the oracle's part object): 296/296 exact, ~10 ms/frame.
+- Wiring: `GlenzScene` is slot 3 in demo.js (assets objekkt.3ds bytes + glenzb.png), slot 3 cue counts (0xa18 3747, 0xa1c 3769, 0xa2a
+  3848, 0xb0a 4027, 0xb18 4105, 0xb1c 4128, 0xb2a 4206, 0xb30 4240; 0xa0a is the start position, its 0.8 is reset by setup), slot 4
+  start count 4387 (t0 6267.142857142858), and the runner switches to clock64 after slot 3 renders. With the cues delivered at
+  "count <= frame start count", frames 1469 and 1511 differed: 0xb18 (4105) and 0xb2a (4206) equal those frames' start counts and the
+  oracle's part object only shows them after the next frame starts. Rule changed to "count < frame start count"; the 7 other cues or
+  starts that sit exactly on a frame start (slots 1-3) draw the same either way, so slots 0-2 do not decide it. A fit, not derived.
+- `node tools/port_test.mjs 1 1585`: slots 0-3 = 417/417, 632/632, 240/240, 296/296 exact chained; timing 0 differing; 6.7 ms/frame.
+- Commits: d4d43d5 keyframer, 593b4ac palettes/colours, 99ce06f background, 3317f05 camera space, ce9d2d9 perspective, 0cdd0c8
+  back faces, 8343000 clipper + drawer + GlenzScene, f953305 wiring.
+- Next: slot 4 (render 0x2cd20, frames 1586-...).
