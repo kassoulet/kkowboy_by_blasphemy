@@ -25,3 +25,7 @@ export const SCRIPT = [
 export const endCount = s => SCRIPT[s + 1] ? SCRIPT[s + 1].startCount : Infinity;
 // demo clock at the start of frame k (what render() gets), as a tick count
 export const frameCount = k => COUNT0 + goldenTicks[k - 1];
+// the same clock once a 3D face drawer has loaded CW 0xb3f (slot 3's first frame on): 0x1de70 at 64-bit precision, round up,
+// returned as a double (count * 100 / 70, both steps rounded up)
+import * as E64 from './fpu64.js';
+export const clock64 = count => E64.toF64(E64.div(E64.mul(E64.ext(count), E64.ext(100), 2), E64.ext(70), 2), 2);

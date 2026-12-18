@@ -1,5 +1,5 @@
 // scenes/glenz.js - script slot 3 (render 0x2f540, frames 1290-1585): objekkt.3ds ("Hedra01") drawn as 8 translucent layers over
-// the glenzb.png blueprint. Ported so far: the per-layer breathing of the mesh (0x2f918-0x2f9db).
+// the glenzb.png blueprint. GlenzScene (end of file) draws whole frames; each stage below names the routine it ports.
 // x87: from the first face drawn (frame 1290) the demo runs at CW 0xb3f (64-bit precision, round up) except inside 0x3d000, which
 // starts with finit (0x37f, round to nearest) until the next face drawer reloads 0xb3f. Arithmetic here uses fpu64.js pairs with
 // the rounding mode `rc` of the caller (2 = up).
@@ -193,4 +193,131 @@ export function frontFaces(cs, faces) {
     if (!(0 > dot.h + dot.l)) keep.push(k);
   }
   return keep;
+}
+
+// flat additive polygon 0x45500 (the face drawer of this mesh; it loads CW 0xb3f: round up). pts: [x0, y0, x1, y1, ...] screen
+// coordinates (float32) in face order. Winding from (v1-v0) x (v2-v0); the top vertex starts two edge walkers going opposite
+// ways round the polygon; rows from ceil(top y); each edge: x = (ceil(ya) - ya) * slope + xa, slope = dx/dy (float32), x += slope
+// per row; a row fills [ceil(xl), ceil(xr)) with pixel = saturating add of (pixel & 0xfefeff) + colour.
+export function drawFlat(surface, pitch, pts, colour) {
+  const n = pts.length / 2, X = i => pts[2 * i], Y = i => pts[2 * i + 1], rc = 2;
+  const cross = E.sub(E.mul(r(E.toF32(E.sub(r(X(1)), r(X(0)), rc), rc)), r(E.toF32(E.sub(r(Y(2)), r(Y(0)), rc), rc)), rc),
+    E.mul(r(E.toF32(E.sub(r(X(2)), r(X(0)), rc), rc)), r(E.toF32(E.sub(r(Y(1)), r(Y(0)), rc), rc)), rc), rc);
+  const dir = 0 >= cross.h + cross.l ? 1 : -1;
+  let top = 0, bottom = 0, minY = Y(0), maxY = Y(0);
+  for (let i = 1; i < n; i++) { if (Y(i) < minY) { minY = Y(i); top = i; } else if (Y(i) > maxY) { maxY = Y(i); bottom = i; } }
+  let row = Math.ceil(minY) * pitch;
+  const edge = (a, b) => {   // -> [rows, x, slope]
+    const h = Math.ceil(Y(b)) - Math.ceil(Y(a));
+    if (h <= 0) return [h, 0, 0];
+    const slope = E.toF32(E.div(E.sub(r(X(b)), r(X(a)), rc), E.sub(r(Y(b)), r(Y(a)), rc), rc), rc);
+    const x = E.toF32(E.add(E.mul(E.sub(r(Math.ceil(Y(a))), r(Y(a)), rc), r(slope), rc), r(X(a)), rc), rc);
+    return [h, x, slope];
+  };
+  const wrap = i => (i + n) % n;
+  let li = top, ri = top, lh = 0, rh = 0, lx = 0, rx = 0, ls = 0, rs = 0;
+  if (top === bottom) return;
+  for (;;) {
+    while (lh <= 0) {           // advance the left walker (direction dir)
+      if (li === bottom && lh <= 0 && li !== top) return;
+      const nx = wrap(li + dir); [lh, lx, ls] = edge(li, nx); li = nx;
+      if (lh <= 0 && li === bottom) return;
+    }
+    while (rh <= 0) { const nx = wrap(ri - dir); [rh, rx, rs] = edge(ri, nx); ri = nx; }
+    const cnt = Math.min(lh, rh); lh -= cnt; rh -= cnt;
+    for (let k = 0; k < cnt; k++) {
+      const xl = Math.ceil(lx), xr = Math.ceil(rx);
+      for (let x = xl; x < xr; x++) {
+        const sum = ((surface[row + x] & 0xfefeff) + colour) >>> 0, carry = sum & 0x1010100;
+        surface[row + x] = (sum | (carry - (carry >>> 8))) >>> 0;
+      }
+      lx = E.toF32(E.add(r(lx), r(ls), rc), rc); rx = E.toF32(E.add(r(rx), r(rs), rc), rc); row += pitch;
+    }
+    if (lh <= 0 && li === bottom) return;
+  }
+}
+
+// frustum flags 0x3bd70 of a camera-space point: 1 x < -z, 2 x > z, 4 y < -z, 8 y > z (no near/far plane)
+export const outcode = (x, y, z) => (-z > x ? 1 : 0) | (x > z ? 2 : 0) | (-z > y ? 4 : 0) | (y > z ? 8 : 0);
+
+// polygon clipper 0x3c3e3 (round to nearest, after 0x3d000's finit), used for a front face with some vertex outside: Sutherland-
+// Hodgman against the planes 1, 2, 4, 8 in that order. Walking the edges (cur, next), cur is kept when inside; a crossing edge adds
+// the point at t (stored as a double) from cur towards next, made by 0x3bdc0: p = f32(f32(f32(1 - t) * cur) + f32(f32(t) * next))
+// per component. t for each plane (a = cur, b = next):
+//   1: (-za - xa) / ((xb - xa) - (za - zb))     2: (za - xa) / ((xb - xa) - (zb - za))
+//   4: (-za - ya) / ((yb - ya) - (za - zb))     8: (za - ya) / ((yb - ya) - (zb - za))
+// verts: array of [x, y, z] (float32 values). Returns the clipped polygon, or null when fewer than 3 points are left.
+export function clipPolygon(verts) {
+  const f = x => E.toF32(x, 0), S = (a, b) => E.sub(r(a), r(b), 0);
+  const cross = (plane, a, b) => {
+    let num, den;
+    if (plane === 1) { num = E.sub(r(-a[2]), r(a[0]), 0); den = E.sub(S(b[0], a[0]), E.neg(S(b[2], a[2])), 0); }
+    else if (plane === 2) { num = S(a[2], a[0]); den = E.sub(S(b[0], a[0]), S(b[2], a[2]), 0); }
+    else if (plane === 4) { num = E.sub(r(-a[2]), r(a[1]), 0); den = E.sub(S(b[1], a[1]), E.neg(S(b[2], a[2])), 0); }
+    else { num = S(a[2], a[1]); den = E.sub(S(b[1], a[1]), S(b[2], a[2]), 0); }
+    const t = E.toF64(E.div(num, den, 0), 0), tf = Math.fround(t), u = Math.fround(E.toF64(E.sub(r(1), r(t), 0), 0));
+    return [0, 1, 2].map(c => f(E.add(r(f(E.mul(r(u), r(a[c]), 0))), r(f(E.mul(r(tf), r(b[c]), 0))), 0)));
+  };
+  let poly = verts;
+  for (const plane of [1, 2, 4, 8]) {
+    const out = [];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[i + 1 < poly.length ? i + 1 : 0];
+      const ain = !(outcode(a[0], a[1], a[2]) & plane), bin = !(outcode(b[0], b[1], b[2]) & plane);
+      if (ain) out.push(a);
+      if (ain !== bin) out.push(cross(plane, a, b));
+    }
+    poly = out;
+  }
+  return poly.length >= 3 ? poly : null;
+}
+
+// ---- the part (render 0x2f540): setup/event/render, as the script runner drives it ----
+import { load3ds } from '../three/load3ds.js';
+import { localMatrix } from '../three/keyframer.js';
+import { bakeMesh, weld, normals } from '../three/mesh.js';
+import { rotationPart } from '../three/matrix64.js';
+import * as X53 from '../fpu53.js';
+const SCALE_X = 0.6953125, SCALE_Y = 1.390625;   // the scene's x/y projection scales (scene +0xc/+0x10, set at load)
+export class GlenzScene {
+  // objekkt: the bytes of objekkt.3ds; background: glenzb.png decoded ({ width, height, pixels, palette })
+  constructor(objekkt, background) {
+    const s3 = load3ds(objekkt);
+    this.mesh = s3.meshes[0]; this.local = localMatrix(s3.nodes[0]);
+    this.base = bakeMesh(X53, this.mesh).positions; this.n = this.base.length / 3;
+    this.lengths = vertexLengths(this.base); this.ring = weld(X53, this.base);
+    this.shadeRot = rotationPart(normaliseColumns(this.local, 0));
+    this.background = expandBackground(background, new Uint32Array(512 * 256));
+    this.state = new GlenzState(); this.first = true;
+    this.pos = new Float32Array(3 * this.n); this.cs = new Float32Array(3 * this.n); this.sp = new Float32Array(2 * this.n);
+  }
+  setup(t0) { this.state.setup(t0); this.first = true; }
+  event(pos, time) { this.state.event(pos, time); }
+  render(t, surface) {
+    const st = this.state, faces = this.mesh.faces, n = this.n;
+    surface.set(this.background);
+    const tl = localTime(t, st.t0, 2), C = this.first ? camera24(localTime24(t, st.t0)) : camera(tl, 2);
+    this.first = false;
+    const L = lightVector(C, 2), cols = layerColours(st.brightness(t, 2), 2), sc = layerScales(2);
+    for (let i = 0; i < 8; i++) {
+      breathe(this.base, this.lengths, layerScale(tl, i, 2), 2, this.pos);
+      const fn = normals(this.pos, faces, this.ring, 1).faceNormals, pal = layerPalette(cols, i, 2);
+      const WP = multiply(this.local, projection(layerView(C, sc[i]), SCALE_X, SCALE_Y), 0);
+      const cs = cameraSpace(WP, this.pos, this.cs), sp = project(cs, this.sp);
+      for (const f of frontFaces(cs, faces)) {
+        const col = pal[shadeIndex([fn[3 * f], fn[3 * f + 1], fn[3 * f + 2]], this.shadeRot, L)];
+        const vi = [faces[4 * f], faces[4 * f + 1], faces[4 * f + 2]];
+        const codes = vi.map(v => outcode(cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]));
+        if (codes[0] & codes[1] & codes[2]) continue;
+        let pts;
+        if (!(codes[0] | codes[1] | codes[2])) pts = vi.flatMap(v => [sp[2 * v], sp[2 * v + 1]]);
+        else {
+          const poly = clipPolygon(vi.map(v => [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]]));
+          if (!poly) continue;
+          const q = project(Float32Array.from(poly.flat()), new Float32Array(2 * poly.length)); pts = [...q];
+        }
+        drawFlat(surface, 512, pts, col);
+      }
+    }
+  }
 }
