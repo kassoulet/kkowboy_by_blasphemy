@@ -157,3 +157,12 @@ export function expandBackground(png, surface, pitch = 512) {
   for (let y = 0; y < png.height; y++) for (let x = 0; x < png.width; x++) surface[y * pitch + x] = lut[png.pixels[y * png.width + x]];
   return surface;
 }
+
+// mesh transform 0x3bc10 (per layer, round to nearest): every vertex into camera space before the perspective divide,
+// v * (local * view * scale(sx, sy, 1)) (mesh +0x138), stored in the vertex record (+0xc)
+import { transform as transform64 } from '../three/matrix64.js';
+export function cameraSpace(M, positions, out) {
+  const q = [0, 0, 0];
+  for (let i = 0; i < positions.length / 3; i++) { transform64(M, positions[3 * i], positions[3 * i + 1], positions[3 * i + 2], 0, q); out[3 * i] = q[0]; out[3 * i + 1] = q[1]; out[3 * i + 2] = q[2]; }
+  return out;
+}
