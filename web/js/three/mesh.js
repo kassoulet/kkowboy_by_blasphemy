@@ -36,3 +36,49 @@ export function bakeMesh(X, mesh, pivot = [0, 0, 0]) {
   }
   return { name: mesh.name, axes, bake, positions, faces: mesh.faces };
 }
+
+// face plane 0x3af80 (run by the bake for every face): a = v2 - v0, b = v1 - v0, n = b x a, normalised when its length is
+// not 0 (n * (1 / |n|)), d = n . v0; stored as 4 float32 (nx, ny, nz, d) in the face record (+0x40).
+export function facePlane(X, positions, faces, k, out) {
+  const F32 = Math.fround, i0 = 3 * faces[4 * k], i1 = 3 * faces[4 * k + 1], i2 = 3 * faces[4 * k + 2], P = positions;
+  const a = [0, 1, 2].map(c => F32(X.sub(P[i2 + c], P[i0 + c]))), b = [0, 1, 2].map(c => F32(X.sub(P[i1 + c], P[i0 + c])));
+  let nx = F32(X.sub(X.mul(b[1], a[2]), X.mul(a[1], b[2])));
+  let ny = F32(X.sub(X.mul(b[2], a[0]), X.mul(a[2], b[0])));
+  let nz = F32(X.sub(X.mul(b[0], a[1]), X.mul(a[0], b[1])));
+  const len = F32(X.sqrt(X.add(X.add(X.mul(ny, ny), X.mul(nx, nx)), X.mul(nz, nz))));
+  if (len > 0) { const r = X.div(1, len); nx = F32(X.mul(nx, r)); ny = F32(X.mul(ny, r)); nz = F32(X.mul(r, nz)); }
+  out[0] = nx; out[1] = ny; out[2] = nz;
+  out[3] = F32(X.add(X.add(X.mul(ny, P[i0 + 1]), X.mul(nx, P[i0])), X.mul(nz, P[i0 + 2])));
+  return out;
+}
+
+// welding 0x3dbd0 (eps = 0 in the bake): every vertex i joins the ring of the first earlier vertex j whose squared distance
+// (accumulated x, y, z, each partial sum stored as float32 and compared with eps*eps) stays <= eps*eps. ring[i] = next vertex of
+// the same position (a cycle; a lone vertex points to itself). Insertion: i -> j, and the ring's member that pointed to j -> i.
+export function weld(X, positions, eps = 0) {
+  const F32 = Math.fround, P = positions, n = P.length / 3, ring = new Int32Array(n), e2 = F32(X.mul(eps, eps));
+  for (let i = 0; i < n; i++) ring[i] = i;
+  for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) {
+    let d = X.mul(X.sub(P[3 * i], P[3 * j]), X.sub(P[3 * i], P[3 * j])), s = F32(d);
+    if (!(d <= e2)) continue;
+    d = X.add(X.mul(X.sub(P[3 * i + 1], P[3 * j + 1]), X.sub(P[3 * i + 1], P[3 * j + 1])), s); s = F32(d);
+    if (d > e2) continue;
+    d = X.add(X.mul(X.sub(P[3 * i + 2], P[3 * j + 2]), X.sub(P[3 * i + 2], P[3 * j + 2])), s);
+    if (d > e2) continue;
+    ring[i] = j; let k = j; while (ring[k] !== j) k = ring[k]; ring[k] = i;
+    break;
+  }
+  return ring;
+}
+// adjacency 0x3d8d0: each vertex's face list (every face touching any vertex of its ring, in face order), then for each face
+// edge (corner c -> corner c+1) the neighbour face: the last face, other than this one, found in both corners' lists (-1: none).
+export function adjacency(faces, ring) {
+  const nf = faces.length / 4, nv = ring.length, vertexFaces = Array.from({ length: nv }, () => []);
+  for (let f = 0; f < nf; f++) for (let c = 0; c < 3; c++) { const v0 = faces[4 * f + c]; let v = v0; do { vertexFaces[v].push(f); v = ring[v]; } while (v !== v0); }
+  const neighbours = new Int32Array(3 * nf).fill(-1);
+  for (let f = 0; f < nf; f++) for (let c = 0; c < 3; c++) {
+    const a = vertexFaces[faces[4 * f + c]], b = vertexFaces[faces[4 * f + (c + 1) % 3]];
+    for (const g of a) for (const h of b) if (g === h && g !== f) neighbours[3 * f + c] = g;
+  }
+  return { vertexFaces, neighbours };
+}
