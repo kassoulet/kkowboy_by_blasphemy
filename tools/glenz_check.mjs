@@ -40,3 +40,22 @@ for (let k = FIRST; k <= LAST; k++) {
 console.log(`face normals 0x3d000 flags 1 (mesh 0x782adc +0x10), frames ${FIRST}-${LAST}: exact ${nok}, differing ${nbad}`);
 console.log(`view (camera * layer-7 scale; scene +0x40), projection (scene +0x80), mesh +0xf8 / +0x138 (local matrix +0xb8 read from memory), centre, shading rotation 0x17e3d18 (0x44180 + 0x43ef0 of +0xb8): exact ${vok}, differing ${vbad}`);
 console.log(`breathing, layer 7 (mesh 0x782adc positions) frames ${FIRST}-${LAST}: exact ${ok}, differing ${bad}`);
+// flat shading: the layer palette is freed at the end of the frame, so only the index -> colour consistency is checked: faces
+// with the same computed index must hold the same colour (face +0x50), and different indices should give different colours
+{
+  const { lightVector, shadeIndex, camera: cam, localTime: lt } = await import('../web/js/scenes/glenz.js');
+  let frames = 0, bad = 0, distinct = 0;
+  o.goto(FIRST - 1);
+  for (let k = Math.max(FIRST, 1291); k <= LAST; k++) {
+    o.step(); const { self, t } = o.lastRender, L = lightVector(cam(lt(t, o.rdf64(self + 4), 2), 2), 2);
+    const R = Float32Array.from({ length: 16 }, (_, i) => o.rdf32(0x17e3d18 + 4 * i)), fa = o.rdu32(o.rdu32(0x782adc) + 0x24);
+    const byIdx = new Map(), byCol = new Map(); let nd = 0;
+    for (let f = 0; f < nf; f++) {
+      const rec = o.rdu32(fa + 4 * f), idx = shadeIndex([0, 1, 2].map(c => o.rdf32(rec + 0x10 + 4 * c)), R, L), col = o.rdu32(rec + 0x50);
+      if (byIdx.has(idx) && byIdx.get(idx) !== col) nd++; byIdx.set(idx, col);
+      byCol.set(col, idx);
+    }
+    frames++; distinct += byIdx.size; if (nd) { if (bad++ < 4) console.log(k, 'shading inconsistencies', nd); }
+  }
+  console.log(`flat shading 0x3d620 (index -> colour consistency, face normals and rotation read from memory): ${frames - bad}/${frames} frames consistent, ${(distinct / frames).toFixed(1)} distinct indices per frame`);
+}

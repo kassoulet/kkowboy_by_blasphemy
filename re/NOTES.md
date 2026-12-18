@@ -390,3 +390,12 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   computed by 0x440f0/0x44120/0x44150, 1/len stored as float32. Ported as `matrix64.js normaliseColumns`.
   The shading rotation 0x17e3d18 = rotation part of normaliseColumns(mesh +0xb8) at round to nearest: 296/296 frames exact.
   On this pure rotation the check cannot tell M*S from S*M; column order is taken from the code's length sums.
+- Addendum 2: flat shading 0x3d620 ported as `glenz.js shadeIndex`.
+  - Light = the z column of normaliseColumns(C).
+  - Face normal turned by the shading rotation (0x3aec0 = transform).
+  - d = n.L clamped to [-1, 1].
+  - Watcom acos 0x59ce2 = pi/2 (80-bit) - atan2(d, sqrt(1 - d^2)).
+  - Index = fistp(128 - (pi/2 - acos d) * 126 * 2/pi) & 0xff.
+  The layer palette is freed by frame end, so `glenz_check` only tests that the index determines the colour (face +0x50).
+  Result: 295/295 frames consistent, about 103 distinct indices among 284 faces. Shifting the light's time by 3 breaks it (0/30).
+  Round to nearest instead of up also passes (295/295), so the check cannot see 1-ulp errors. That needs the palettes (next).
