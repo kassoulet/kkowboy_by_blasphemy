@@ -25,10 +25,10 @@ export function layerScale(tl, layer, rc) {
   return E.toF32(E.add(E.mul(E.sin(a), r(0.3), rc), r(2.2), rc), rc);
 }
 // every vertex pushed along its direction: v * ((|v| - 100) * s + 100) / |v|, stored as float32
-export function breathe(src, lengths, s, rc, out) {
+export function breathe(src, lengths, s, rc, out, ref = 100) {   // ref: 100 here, 40 in slot 4 (0x2c6e0)
   for (let i = 0; i < lengths.length; i++) {
     const L = r(lengths[i]);
-    const k = E.div(E.add(E.mul(E.add(L, r(-100), rc), r(s), rc), r(100), rc), L, rc);
+    const k = E.div(E.add(E.mul(E.add(L, r(-ref), rc), r(s), rc), r(ref), rc), L, rc);
     for (let c = 0; c < 3; c++) out[3 * i + c] = E.toF32(E.mul(r(src[3 * i + c]), k, rc), rc);
   }
   return out;
