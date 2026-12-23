@@ -45,11 +45,11 @@ export function camera(tl, height) {
 // part of the mesh matrix (+0xf8 = local * view) with normalised columns (0x43ef0 + 0x44180, round to nearest), into +0x2c; then
 // 0x3b5c0: (u, v) = f32(n'x * 128 + 128), f32(n'y * 128 + 128) (+0x38, +0x3c)
 import { normaliseColumns, rotationPart, transform } from '../three/matrix64.js';
-export function envCoords(W, vertexNormals, out) {
-  const R = rotationPart(normaliseColumns(W, 0)), q = [0, 0, 0];
+export function envCoords(W, vertexNormals, out, rc = 0) {
+  const R = rotationPart(normaliseColumns(W, rc)), q = [0, 0, 0], K = r(128), coord = v => E.toF32(E.add(E.mul(r(v), K, rc), K, rc), rc);
   for (let i = 0; i < vertexNormals.length / 3; i++) {
-    transform(R, vertexNormals[3 * i], vertexNormals[3 * i + 1], vertexNormals[3 * i + 2], 0, q);
-    out[2 * i] = Math.fround(Math.fround(q[0]) * 128 + 128); out[2 * i + 1] = Math.fround(Math.fround(q[1]) * 128 + 128);
+    transform(R, vertexNormals[3 * i], vertexNormals[3 * i + 1], vertexNormals[3 * i + 2], rc, q);
+    out[2 * i] = coord(q[0]); out[2 * i + 1] = coord(q[1]);
   }
   return out;
 }
@@ -110,22 +110,24 @@ export class AmokkGeometry {
 // 32.32 fixed point the way the drawers make it: value + 1.5*2^20 stored as a double at round up = ceil(value * 2^32) on the 2^-32 grid;
 // the low dword is the fraction, the low byte of the high dword the (wrapping) integer part used as texel coordinate.
 const TWO32 = 2 ** 32;
-const fixed = ext => { const D = E.roundInt(E.mul(ext, r(TWO32), 2), 2); const hi = Math.floor(D / TWO32); return [hi & 0xff, D - hi * TWO32]; };
+export const fixed = (ext, unit = TWO32) => { const D = E.roundInt(E.mul(ext, r(unit), 2), 2); const hi = Math.floor(D / TWO32); return [hi & 0xff, D - hi * TWO32]; };
 // gradient of attribute W over the triangle's first three points: ((y1-y2)*(w0-w2) - (w1-w2)*(y0-y2)) * inv
-const gradient = (X, Y, W, inv) => fixed(E.mul(E.sub(E.mul(E.sub(r(Y(1)), r(Y(2)), 2), E.sub(r(W(0)), r(W(2)), 2), 2),
-  E.mul(E.sub(r(W(1)), r(W(2)), 2), E.sub(r(Y(0)), r(Y(2)), 2), 2), 2), r(inv), 2));
+const gradient = (X, Y, W, inv, unit) => fixed(E.mul(E.sub(E.mul(E.sub(r(Y(1)), r(Y(2)), 2), E.sub(r(W(0)), r(W(2)), 2), 2),
+  E.mul(E.sub(r(W(1)), r(W(2)), 2), E.sub(r(Y(0)), r(Y(2)), 2), 2), 2), r(inv), 2), unit);
 // 0x46210 (mode 'copy', texel index masked by 0xffff) and 0x483e0 (mode 'add': per-channel saturating add; that loop reuses the low
 // 16 bits of the u fraction register for the carry masks of the red (low byte) and green adds, so the u fraction loses them after every pixel).
 // pts: screen points [x0, y0, ...], uv: [u0, v0, ...] (vertex +0x38/+0x3c), tex: Uint32Array(65536). rcBefore: the rounding mode in
 // force when the drawer starts (its area and 1/area are computed before its fldcw 0xb3f): 0 for the first draw after 0x3d000's
 // finit, 2 after another drawer.
-export function drawTextured(surface, pitch, pts, uv, tex, mode, rcBefore) {
+// mip (mode 'copy' only, slot 8): { level, mask, offset }: coordinates divided by 2^level, texel index masked, first texel of the level.
+export function drawTextured(surface, pitch, pts, uv, tex, mode, rcBefore, { level = 0, mask = 0xffff, offset = 0 } = {}) {
+  const unit = TWO32 / 2 ** level;
   const n = pts.length / 2, X = i => pts[2 * i], Y = i => pts[2 * i + 1], U = i => uv[2 * i], V = i => uv[2 * i + 1], rb = rcBefore;
   const area = E.toF64(E.sub(E.mul(E.sub(r(Y(1)), r(Y(2)), rb), E.sub(r(X(0)), r(X(2)), rb), rb),
     E.mul(E.sub(r(X(1)), r(X(2)), rb), E.sub(r(Y(0)), r(Y(2)), rb), rb), rb), rb);
   if (area === 0) return false;   // no fldcw either
   const inv = E.toF64(E.div(r(1), r(area), rb), rb), rc = 2, f = x => E.toF32(x, rc);
-  const [duI, duF] = gradient(X, Y, U, inv), [dvI, dvF] = gradient(X, Y, V, inv);
+  const [duI, duF] = gradient(X, Y, U, inv, unit), [dvI, dvF] = gradient(X, Y, V, inv, unit);
   let top = 0, bottom = 0, minY = Y(0), maxY = Y(0);
   for (let i = 1; i < n; i++) { if (Y(i) < minY) { minY = Y(i); top = i; } else if (Y(i) > maxY) { maxY = Y(i); bottom = i; } }
   if (top === bottom) return true;
@@ -147,10 +149,10 @@ export function drawTextured(surface, pitch, pts, uv, tex, mode, rcBefore) {
       const xs = Math.ceil(lx), xe = Math.ceil(rx);
       if (xe > xs) {
         let uI, uF, vI, vF;
-        { const D = Math.ceil(lu * TWO32), hi = Math.floor(D / TWO32); uI = hi & 0xff; uF = D - hi * TWO32; }
-        { const D = Math.ceil(lv * TWO32), hi = Math.floor(D / TWO32); vI = hi & 0xff; vF = D - hi * TWO32; }
+        { const D = Math.ceil(lu * unit), hi = Math.floor(D / TWO32); uI = hi & 0xff; uF = D - hi * TWO32; }
+        { const D = Math.ceil(lv * unit), hi = Math.floor(D / TWO32); vI = hi & 0xff; vF = D - hi * TWO32; }
         for (let x = xs, p = row + xs; x < xe; x++, p++) {
-          const t = tex[mode === 'copy' ? ((vI << 8 | uI) & 0xffff) : (vI << 8 | uI)];
+          const t = tex[mode === 'copy' ? ((vI << 8 | uI) & mask) + offset : (vI << 8 | uI)];
           let s = uF + duF; const cu = s >= TWO32 ? 1 : 0; uF = s - cu * TWO32;
           s = vF + dvF; const cv = s >= TWO32 ? 1 : 0; vF = s - cv * TWO32;
           if (mode === 'copy') surface[p] = t;

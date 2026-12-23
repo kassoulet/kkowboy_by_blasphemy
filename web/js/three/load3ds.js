@@ -2,7 +2,7 @@
 // chunk-id handlers at 0x17f7f8c: 0x4d4d main, 0x3d3d editor, then mesh / keyframer handlers).
 // Every chunk: u16 id, u32 length (header included). This reader keeps what the demo's handlers read:
 //   0x4000 named object -> 0x4100 triangle mesh: 0x4110 vertex list (u16 n, n x float32 xyz), 0x4160 local axes
-//   (4 x 3 float32: X, Y, Z axis, origin), 0x4120 face list (u16 n, n x (u16 a, b, c, flags));
+//   (4 x 3 float32: X, Y, Z axis, origin), 0x4140 texture coordinates (u16 n, n x float32 u, v), 0x4120 face list (u16 n, n x (u16 a, b, c, flags));
 //   0xb000 keyframer: 0xb00a header, 0xb008 frame range, 0xb009 current frame, 0xb002 object node: 0xb030 node id,
 //   0xb010 name + flags + parent, 0xb013 pivot, 0xb020/0xb021/0xb022 position/rotation/scale tracks.
 // The demo then bakes each mesh (0x3dcb0: pivot, inverse local axes, per-vertex records, face normals): see mesh setup (not ported yet).
@@ -32,10 +32,11 @@ export function load3ds(bytes) {
         const [name, q] = cstr(s);
         children(q, e, (id, s, e) => {
           if (id !== 0x4100) return;
-          const mesh = { name, vertices: null, faces: null, axes: null };
+          const mesh = { name, vertices: null, faces: null, axes: null, uv: null };
           children(s, e, (id, s) => {
             if (id === 0x4110) { const n = u16(s); mesh.vertices = new Float32Array(3 * n); for (let i = 0; i < 3 * n; i++) mesh.vertices[i] = f32(s + 2 + 4 * i); }
             else if (id === 0x4120) { const n = u16(s); mesh.faces = new Uint16Array(4 * n); for (let i = 0; i < 4 * n; i++) mesh.faces[i] = u16(s + 2 + 2 * i); }
+            else if (id === 0x4140) { const n = u16(s); mesh.uv = new Float32Array(2 * n); for (let i = 0; i < 2 * n; i++) mesh.uv[i] = f32(s + 2 + 4 * i); }
             else if (id === 0x4160) { mesh.axes = new Float32Array(12); for (let i = 0; i < 12; i++) mesh.axes[i] = f32(s + 4 * i); }
           });
           scene.meshes.push(mesh);

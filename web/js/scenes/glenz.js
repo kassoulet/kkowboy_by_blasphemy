@@ -59,7 +59,7 @@ export function camera24(tl) {
 // projection set-up of the scene draw 0x3ea80 (start): screen centre (w/2 - 0.5, h/2 - 0.5) at 0x17e3cac; the scene keeps the view
 // matrix (+0x40) and view * scale(sx, sy, 1) (+0x80; sx, sy = the scene's projection scales at +0xc/+0x10); each mesh's matrices
 // are local * view (+0xf8) and local * (view * scale) (+0x138). Round to nearest (after 0x3d000's finit).
-export function projection(V, sx, sy) { const S = new Float32Array(16); S[0] = sx; S[5] = sy; S[10] = 1; S[15] = 1; return multiply(V, S, 0); }
+export function projection(V, sx, sy, rc = 0) { const S = new Float32Array(16); S[0] = sx; S[5] = sy; S[10] = 1; S[15] = 1; return multiply(V, S, rc); }
 export const screenCentre = (w, h) => [(w >> 1) - 0.5, (h >> 1) - 0.5];
 
 // flat shading 0x3d620 (inside 0x3ee30, round to nearest after 0x3d000's finit). The light is the z column of the camera with
@@ -161,19 +161,19 @@ export function expandBackground(png, surface, pitch = 512) {
 // mesh transform 0x3bc10 (per layer, round to nearest): every vertex into camera space before the perspective divide,
 // v * (local * view * scale(sx, sy, 1)) (mesh +0x138), stored in the vertex record (+0xc)
 import { transform as transform64 } from '../three/matrix64.js';
-export function cameraSpace(M, positions, out) {
+export function cameraSpace(M, positions, out, rc = 0) {
   const q = [0, 0, 0];
-  for (let i = 0; i < positions.length / 3; i++) { transform64(M, positions[3 * i], positions[3 * i + 1], positions[3 * i + 2], 0, q); out[3 * i] = q[0]; out[3 * i + 1] = q[1]; out[3 * i + 2] = q[2]; }
+  for (let i = 0; i < positions.length / 3; i++) { transform64(M, positions[3 * i], positions[3 * i + 1], positions[3 * i + 2], rc, q); out[3 * i] = q[0]; out[3 * i + 1] = q[1]; out[3 * i + 2] = q[2]; }
   return out;
 }
 
 // perspective 0x3ce50 (round to nearest): x' = (256*x) * (1/z) + 255.5, y' = 127.5 - (128*y) * (1/z), 1/z kept in the register.
 // (faceDepth: 0x3cf50, (z0 + z1 + z2) * f32(1/3); only for scenes in sort mode 1, not this one: unchecked)
-export function project(cs, out, halfW = 256, halfH = 128, cx = 255.5, cy = 127.5) {
+export function project(cs, out, halfW = 256, halfH = 128, cx = 255.5, cy = 127.5, rc = 0) {
   for (let i = 0; i < cs.length / 3; i++) {
-    const iz = E.div(r(1), r(cs[3 * i + 2]), 0);
-    out[2 * i] = E.toF32(E.add(E.mul(E.mul(r(halfW), r(cs[3 * i]), 0), iz, 0), r(cx), 0), 0);
-    out[2 * i + 1] = E.toF32(E.sub(r(cy), E.mul(E.mul(r(halfH), r(cs[3 * i + 1]), 0), iz, 0), 0), 0);
+    const iz = E.div(r(1), r(cs[3 * i + 2]), rc);
+    out[2 * i] = E.toF32(E.add(E.mul(E.mul(r(halfW), r(cs[3 * i]), rc), iz, rc), r(cx), rc), rc);
+    out[2 * i + 1] = E.toF32(E.sub(r(cy), E.mul(E.mul(r(halfH), r(cs[3 * i + 1]), rc), iz, rc), rc), rc);
   }
   return out;
 }
@@ -182,14 +182,14 @@ export const faceDepth = (cs, a, b, c) => E.toF32(E.mul(E.add(E.add(r(cs[3 * a +
 // back-face test 0x3c2d9 (round to nearest): a = v2 - v0, b = v1 - v0 (camera space, float32), n = b x a (float32 components),
 // the face is dropped when n . v0 < 0. Returns the kept face numbers in face order (the clipper path for faces with vertices
 // outside the view, 0x3c3db, is not ported: no vertex of the last layer is ever outside in this scene)
-export function frontFaces(cs, faces) {
-  const f = x => E.toF32(x, 0), keep = [];
+export function frontFaces(cs, faces, rc = 0) {
+  const f = x => E.toF32(x, rc), keep = [];
   for (let k = 0; k < faces.length / 4; k++) {
     const i0 = 3 * faces[4 * k], i1 = 3 * faces[4 * k + 1], i2 = 3 * faces[4 * k + 2];
-    const a = [0, 1, 2].map(c => f(E.sub(r(cs[i2 + c]), r(cs[i0 + c]), 0))), b = [0, 1, 2].map(c => f(E.sub(r(cs[i1 + c]), r(cs[i0 + c]), 0)));
-    const n = [f(E.sub(E.mul(r(b[1]), r(a[2]), 0), E.mul(r(a[1]), r(b[2]), 0), 0)), f(E.sub(E.mul(r(b[2]), r(a[0]), 0), E.mul(r(a[2]), r(b[0]), 0), 0)),
-      f(E.sub(E.mul(r(b[0]), r(a[1]), 0), E.mul(r(a[0]), r(b[1]), 0), 0))];
-    const dot = E.add(E.add(E.mul(r(n[1]), r(cs[i0 + 1]), 0), E.mul(r(n[0]), r(cs[i0]), 0), 0), E.mul(r(n[2]), r(cs[i0 + 2]), 0), 0);
+    const a = [0, 1, 2].map(c => f(E.sub(r(cs[i2 + c]), r(cs[i0 + c]), rc))), b = [0, 1, 2].map(c => f(E.sub(r(cs[i1 + c]), r(cs[i0 + c]), rc)));
+    const n = [f(E.sub(E.mul(r(b[1]), r(a[2]), rc), E.mul(r(a[1]), r(b[2]), rc), rc)), f(E.sub(E.mul(r(b[2]), r(a[0]), rc), E.mul(r(a[2]), r(b[0]), rc), rc)),
+      f(E.sub(E.mul(r(b[0]), r(a[1]), rc), E.mul(r(a[0]), r(b[1]), rc), rc))];
+    const dot = E.add(E.add(E.mul(r(n[1]), r(cs[i0 + 1]), rc), E.mul(r(n[0]), r(cs[i0]), rc), rc), E.mul(r(n[2]), r(cs[i0 + 2]), rc), rc);
     if (!(0 > dot.h + dot.l)) keep.push(k);
   }
   return keep;
@@ -249,16 +249,16 @@ export const outcode = (x, y, z) => (-z > x ? 1 : 0) | (x > z ? 2 : 0) | (-z > y
 // verts: array of [x, y, z] or, for textured faces, [x, y, z, u, v] (float32 values; 0x3bdc0 cuts u, v at +0x38/+0x3c the same way). Returns the clipped polygon, or null when fewer than 3 points are left.
 // mask (optional): bit i = edge from point i to the next is drawn (face +0x54); both the kept point and the cut point take the bit
 // of the edge being walked, the clipped polygon's bits are returned as poly.mask.
-export function clipPolygon(verts, mask = 0) {
-  const f = x => E.toF32(x, 0), S = (a, b) => E.sub(r(a), r(b), 0);
+export function clipPolygon(verts, mask = 0, rc = 0) {
+  const f = x => E.toF32(x, rc), S = (a, b) => E.sub(r(a), r(b), rc);
   const cross = (plane, a, b) => {
     let num, den;
-    if (plane === 1) { num = E.sub(r(-a[2]), r(a[0]), 0); den = E.sub(S(b[0], a[0]), E.neg(S(b[2], a[2])), 0); }
-    else if (plane === 2) { num = S(a[2], a[0]); den = E.sub(S(b[0], a[0]), S(b[2], a[2]), 0); }
-    else if (plane === 4) { num = E.sub(r(-a[2]), r(a[1]), 0); den = E.sub(S(b[1], a[1]), E.neg(S(b[2], a[2])), 0); }
-    else { num = S(a[2], a[1]); den = E.sub(S(b[1], a[1]), S(b[2], a[2]), 0); }
-    const t = E.toF64(E.div(num, den, 0), 0), tf = Math.fround(t), u = Math.fround(E.toF64(E.sub(r(1), r(t), 0), 0));
-    return a.map((_, c) => f(E.add(r(f(E.mul(r(u), r(a[c]), 0))), r(f(E.mul(r(tf), r(b[c]), 0))), 0)));
+    if (plane === 1) { num = E.sub(r(-a[2]), r(a[0]), rc); den = E.sub(S(b[0], a[0]), E.neg(S(b[2], a[2])), rc); }
+    else if (plane === 2) { num = S(a[2], a[0]); den = E.sub(S(b[0], a[0]), S(b[2], a[2]), rc); }
+    else if (plane === 4) { num = E.sub(r(-a[2]), r(a[1]), rc); den = E.sub(S(b[1], a[1]), E.neg(S(b[2], a[2])), rc); }
+    else { num = S(a[2], a[1]); den = E.sub(S(b[1], a[1]), S(b[2], a[2]), rc); }
+    const t = E.toF64(E.div(num, den, rc), rc), tf = E.toF32(r(t), rc), u = E.toF32(E.sub(r(1), r(t), rc), rc);
+    return a.map((_, c) => f(E.add(r(f(E.mul(r(u), r(a[c]), rc))), r(f(E.mul(r(tf), r(b[c]), rc))), rc)));
   };
   let poly = verts;
   for (const plane of [1, 2, 4, 8]) {

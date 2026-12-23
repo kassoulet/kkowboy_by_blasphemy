@@ -25,10 +25,12 @@ function rippleTable() {
 }
 // sprite (its file already holds premultiplied colours) over dst (0x36db0 / 0x37588): dst * (255 - a) / 256 + src. The products go through x + 1.5 * 2^60 rounded up, so
 // blue is rounded up and red and green down.
-export function blendPicture(dst, W, png, x, y) {
+// skipClear: transparent pixels stay untouched (slot 8's run-length drawer 0x372c0); the drawer of slots 6 and 7 blends them too (d * 255 / 256)
+export function blendPicture(dst, W, png, x, y, skipClear = false) {
   const p = png.pixels;
   for (let row = 0; row < png.height; row++) for (let i = 0; i < png.width; i++) {
-    const s = 4 * (row * png.width + i), k = 255 - p[s + 3], q = (y + row) * W + x + i, d = dst[q];
+    const s = 4 * (row * png.width + i); if (skipClear && !p[s + 3]) continue;
+    const k = 255 - p[s + 3], q = (y + row) * W + x + i, d = dst[q];
     const src = p[s] << 16 | p[s + 1] << 8 | p[s + 2];
     const back = (((d >>> 16) & 255) * k >> 8) << 16 | (((d >>> 8) & 255) * k >> 8) << 8 | ((d & 255) * k + 255) >> 8;
     dst[q] = (back + src) & 0xffffff;

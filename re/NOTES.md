@@ -512,3 +512,16 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   two scene passes (tag01 and gulv01 alone, then the rest), drawers 0x451a0 (flat fill, runs of `fistp` rounding), 0x48310 -> 0x47420 (mip-
   mapped, perspective-correct every 8x8 block, texture = mip chain 0x33f50) and 0x466f0 (ported in slot 4), gradients and flat shading
   of 0x1e600, picture pillds4.png (0x372c0, bottom right), fade from cue 0x1934.
+
+## Session 24, end: slot 8 drawn (frames 3338-3795, 458/458 exact)
+- `scenes/soejler.js`: geometry at round up throughout (no finit in this part), depth scale f32(4096 / 5000) = 0.81920004 (rounded up: with
+  0.8192 rounded to nearest, 2 frames of 3338-3566 had another draw order), two passes, flat fill 0x451a0, mip chain 0x33f50 and level
+  choice 0x48310, perspective mapper 0x47420 (planes of w, uw, vw from the largest of the polygon's triangles, exact at the corners of
+  8-pixel blocks, bilinear inside; area < 4: affine mapper 0x46210 with mask, shift and level offset). w = f32(0.1 * 65535) / z.
+- File texture coordinates are stored as u * 255 and 255 - v * 255.
+- The surface is never cleared: on 5 frames (3452, 3523, 3568, 3588, 3604) one pixel lies between two polygons and keeps the previous
+  frame's colour. Clearing it was the last difference.
+- 0x372c0 (pillds4.png) skips transparent pixels; the picture drawer of slots 6 and 7 does not (background * 255 / 256).
+- Cue 0x1934 at count 9033 (row formula and part object agree); slot 9 starts at count 9159, first frame 3796, render 0x28530 (measured).
+- Checks: `port_par` slots 0-8 all exact; `soejler_check` 3338-3795 464185 draws, 0 differing. Speed about 27 ms/frame in node with
+  other checks running.
