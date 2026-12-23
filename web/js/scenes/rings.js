@@ -1,10 +1,13 @@
 // scenes/rings.js - script slot 9 (render 0x28530, frames 3796 on): twenty ring segments that grow, shrink and turn at random speeds round a
 // wire figure, and four words at the bottom that light up on music cues. Ported so far: the part's state (setup 0x27fb0 / 0x27450, event
-// 0x28a30, the ring motion at the start of 0x27780, the words' opacity 0x289d1) and the segments' meshes (0x26830). The drawing is not ported.
+// 0x28a30, the ring motion at the start of 0x27780, the words' opacity 0x289d1) the segments' meshes (0x26830), and
+// their drawing (camera, sort order, drawer 0x45900). Left: the wire figure, the lines and the words.
 // x87: 64-bit precision; the part's setup and its first frame run at round to nearest (setup resets the FPU), every later frame at round
 // up (CW 0xb3f, loaded by the first face drawer).
 import * as E from '../fpu64.js';
-import { pow64 } from './glenz.js';
+import { pow64, gradient64, projection, cameraSpace, project, frontFaces, outcode, clipPolygon } from './glenz.js';
+import { gradient, fixed } from './amokk.js';
+import { multiply, rotateX, rotateY, rotationZ, translate } from '../three/matrix64.js';
 let rounding = 0;   // 0 nearest, 2 up: set at the start of setup, event, advance and opacity
 const r = x => E.ext(x), add = (a, b) => E.add(a, b, rounding), sub = (a, b) => E.sub(a, b, rounding), mul = (a, b) => E.mul(a, b, rounding);
 const f64 = x => E.toF64(x, rounding), f32 = x => E.toF32(x, rounding), F = Math.fround;
@@ -108,4 +111,73 @@ export function ringSegment(g, mode) {
   rounding = mode;
   const start = f32(r(g.from)), length = f32(sub(r(f32(r(g.to))), r(start))), span = length > 0 ? Math.min(length, TURN) : 0;
   return { inner: f32(r(g.inner)), outer: f32(r(g.outer)), height: 7, span: f32(r(span)), start, closed: !(f32(r(span)) < TURN) };
+}
+
+// camera (0x28585): a slow swing round y, a fixed tilt, a slow roll, 60 units away
+export function ringsView(tl, mode) {
+  rounding = mode;
+  const swing = f32(mul(E.cos(mul(r(tl), r(0.002))), r(0.8))), roll = f32(mul(r(tl), r(0.0003523)));
+  return multiply(multiply(multiply(rotationZ(roll, mode), rotateX(F(0.4), mode), mode), rotateY(swing, mode), mode), translate(0, 0, 60), mode);
+}
+const SCALE_X = 1.21875, SCALE_Y = 2.4375, DEPTH_SCALE = 2;   // 4096 / 2048
+// the rings' polygons in drawing order. They are not sorted by distance: the part gives every face its own depth (0x28860), the highest of its
+// points along the rings' axis, and the highest are drawn first: { ring, face, sp: [x0, y0, ...], shade: [...] }
+export function ringDrawList(state, view, mode) {
+  const buckets = new Map(), VS = projection(view, SCALE_X, SCALE_Y, mode);
+  state.rings.forEach((g, ring) => {
+    const seg = ringSegment(g, mode), mesh = segmentMesh(seg, mode); if (!mesh.count) return;
+    const local = rotationZ(seg.start, mode); local[14] = g.z;   // turned to its start angle and moved along z
+    const cs = cameraSpace(multiply(local, VS, mode), mesh.positions, new Float32Array(3 * mesh.count), mode), sp = project(cs, new Float32Array(2 * mesh.count), 256, 128, 255.5, 127.5, mode);
+    for (const f of frontFaces(cs, mesh.faces.flat(), mode)) {
+      const vi = mesh.faces[f], codes = vi.map(v => outcode(cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]));
+      if (codes.reduce((a, b) => a & b)) continue;
+      let pc = vi.map(v => [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2], mesh.brightness[v]]), ps;
+      if (codes.some(c => c)) {
+        pc = clipPolygon(pc, 0, mode, true); if (!pc) continue;
+        ps = [...project(Float32Array.from(pc.flatMap(q => q.slice(0, 3))), new Float32Array(2 * pc.length), 256, 128, 255.5, 127.5, mode)];
+      } else ps = vi.flatMap(v => [sp[2 * v], sp[2 * v + 1]]);
+      rounding = mode;
+      const at = 4095 - DEPTH_SCALE * Math.trunc(Math.max(...vi.map(v => mesh.positions[3 * v + 2])) + g.z);
+      if (at < 0 || at >= 4096) continue;
+      if (!buckets.has(at)) buckets.set(at, []);
+      buckets.get(at).push({ ring, face: f, sp: ps, shade: pc.map(q => q[3]) });
+    }
+  });
+  return [...buckets.keys()].sort((a, b) => a - b).flatMap(k => buckets.get(k));
+}
+
+// palettes (load 0x279d0): odd rings orange to yellow, even rings dark grey
+export function ringPalettes() {
+  const orange = new Uint8Array(768), grey = new Uint8Array(768), pack = Q => Uint32Array.from({ length: 256 }, (_, i) => (Q[3 * i] << 16 | Q[3 * i + 1] << 8 | Q[3 * i + 2]) & (i < 255 ? 0xfefeff : 0xffffff));   // 0x368f0 on 255 entries
+  gradient64(orange, [51, 34, 1], [255, 181, 9], 0, 192, 0); gradient64(orange, [255, 181, 9], [255, 206, 59], 192, 52, 0); gradient64(orange, [255, 206, 59], [255, 231, 109], 244, 12, 0);
+  gradient64(grey, [12, 12, 12], [22, 22, 22], 0, 180, 0); gradient64(grey, [22, 22, 22], [50, 50, 50], 180, 76, 0);
+  return [pack(grey), pack(orange)];
+}
+// Gouraud polygon 0x45900: the shade runs linearly along each edge and across the row (one gradient for the polygon, from its first three
+// points), in 32.32 fixed point; its integer part picks the palette colour. rcBefore: rounding in force when the drawer starts.
+export function drawShaded(surface, pitch, sp, shade, palette, rcBefore) {
+  const n = shade.length, X = i => sp[2 * i], Y = i => sp[2 * i + 1], B = i => shade[i];
+  rounding = rcBefore;
+  const area = f64(sub(mul(sub(r(Y(1)), r(Y(2))), sub(r(X(0)), r(X(2)))), mul(sub(r(X(1)), r(X(2))), sub(r(Y(0)), r(Y(2)))))); if (area === 0) return false;
+  const inv = f64(E.div(r(1), r(area), rounding)); rounding = 2;
+  const across = r(f32(mul(sub(mul(sub(r(Y(1)), r(Y(2))), sub(r(B(0)), r(B(2)))), mul(sub(r(B(1)), r(B(2))), sub(r(Y(0)), r(Y(2))))), r(inv)))), [dI, dF] = gradient(X, Y, B, inv);
+  let top = 0, bottom = 0; for (let i = 1; i < n; i++) { if (Y(i) < Y(top)) top = i; else if (Y(i) > Y(bottom)) bottom = i; }
+  const along = (W, a, b) => {
+    const slope = f32(E.div(sub(r(W(b)), r(W(a))), sub(r(Y(b)), r(Y(a))), 2));
+    return [f32(add(mul(sub(r(Math.ceil(Y(a))), r(Y(a))), r(slope)), r(W(a)))), slope];
+  };
+  let row = Math.ceil(Y(top)) * pitch, li = top, ri = top, lh = 0, rh = 0, lx, ls, b, bs, rx, rs;
+  for (;;) {
+    while (lh <= 0) { if (li === bottom) return true; const a = li; li = (li + 1) % n; lh = Math.ceil(Y(li)) - Math.ceil(Y(a)); if (lh > 0) { [lx, ls] = along(X, a, li); [b, bs] = along(B, a, li); } }
+    while (rh <= 0) { if (ri === bottom) return true; const a = ri; ri = (ri + n - 1) % n; rh = Math.ceil(Y(ri)) - Math.ceil(Y(a)); if (rh > 0) [rx, rs] = along(X, a, ri); }
+    const rows = Math.min(lh, rh); lh -= rows; rh -= rows;
+    for (let k = 0; k < rows; k++, row += pitch) {
+      const from = Math.ceil(lx), to = Math.ceil(rx);
+      if (to > from) {
+        let [I, frac] = fixed(add(mul(sub(r(from), r(lx)), across), r(b)));
+        for (let q = row + from, e = row + to; q < e; q++) { surface[q] = palette[I]; frac += dF; I += dI; if (frac >= 4294967296) { frac -= 4294967296; I++; } I &= 255; }
+      }
+      lx = f32(add(r(lx), r(ls))); rx = f32(add(r(rx), r(rs))); b = f32(add(r(b), r(bs)));
+    }
+  }
 }

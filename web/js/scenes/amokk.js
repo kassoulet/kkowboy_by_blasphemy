@@ -112,7 +112,7 @@ export class AmokkGeometry {
 const TWO32 = 2 ** 32;
 export const fixed = (ext, unit = TWO32) => { const D = E.roundInt(E.mul(ext, r(unit), 2), 2); const hi = Math.floor(D / TWO32); return [hi & 0xff, D - hi * TWO32]; };
 // gradient of attribute W over the triangle's first three points: ((y1-y2)*(w0-w2) - (w1-w2)*(y0-y2)) * inv
-const gradient = (X, Y, W, inv, unit) => fixed(E.mul(E.sub(E.mul(E.sub(r(Y(1)), r(Y(2)), 2), E.sub(r(W(0)), r(W(2)), 2), 2),
+export const gradient = (X, Y, W, inv, unit) => fixed(E.mul(E.sub(E.mul(E.sub(r(Y(1)), r(Y(2)), 2), E.sub(r(W(0)), r(W(2)), 2), 2),
   E.mul(E.sub(r(W(1)), r(W(2)), 2), E.sub(r(Y(0)), r(Y(2)), 2), 2), 2), r(inv), 2), unit);
 // 0x46210 (mode 'copy', texel index masked by 0xffff) and 0x483e0 (mode 'add': per-channel saturating add; that loop reuses the low
 // 16 bits of the u fraction register for the carry masks of the red (low byte) and green adds, so the u fraction loses them after every pixel).

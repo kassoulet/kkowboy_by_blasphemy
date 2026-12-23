@@ -539,6 +539,10 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   needs this in demo.js when the part is wired in.
 - Segment mesh 0x26830 ported (`segmentMesh`): `rings_check` 0 differing on 1,014,680 vertices. The span is f32(f32(to) - f32(from)): with the
   unrounded `to` positions were off by an ulp or so.
-- Left: wire figure (made in 0x279d0, 11 x 50 points),
+- Rings drawn (`ringDrawList`, `drawShaded`, `tools/rings_draw_check.mjs`): 135339 draws on 351 frames, 0 differing in order, points, shades, pixels.
+  - Sort depth is not the camera distance: 0x28860 stores trunc(highest z of the face's points + the object's z) in face +0x2c (sort mode 2).
+  - Clipped points: brightness +0x48 = f32(d(1 - t) * a + t * b), t and 1 - t doubles (0x3c159), unlike the other fields (float32 products).
+  - Palettes are masked with 0xfefeff on 255 of the 256 entries (0x368f0 called with 0xff).
+- Left: grid object 0x7421c8 (faces drawn by 0x26400, about 550 draws in frame 3796), wire figure (made in 0x279d0, 11 x 50 points),
   drawers 0x45900 (Gouraud) and 0x45030 with line routine 0x49830, wire edge depths (0x28860), camera 0x28585-0x28700, words with 0x372c0
   at opacity < 1 (0x37702, 64-bit model).

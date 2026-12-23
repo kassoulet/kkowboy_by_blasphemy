@@ -249,7 +249,8 @@ export const outcode = (x, y, z) => (-z > x ? 1 : 0) | (x > z ? 2 : 0) | (-z > y
 // verts: array of [x, y, z] or, for textured faces, [x, y, z, u, v] (float32 values; 0x3bdc0 cuts u, v at +0x38/+0x3c the same way). Returns the clipped polygon, or null when fewer than 3 points are left.
 // mask (optional): bit i = edge from point i to the next is drawn (face +0x54); both the kept point and the cut point take the bit
 // of the edge being walked, the clipped polygon's bits are returned as poly.mask.
-export function clipPolygon(verts, mask = 0, rc = 0) {
+// shaded: [x, y, z, brightness] points (slot 9); the brightness (+0x48) is interpolated with t and 1 - t as doubles and one float32 store at the end.
+export function clipPolygon(verts, mask = 0, rc = 0, shaded = false) {
   const f = x => E.toF32(x, rc), S = (a, b) => E.sub(r(a), r(b), rc);
   const cross = (plane, a, b) => {
     let num, den;
@@ -257,8 +258,8 @@ export function clipPolygon(verts, mask = 0, rc = 0) {
     else if (plane === 2) { num = S(a[2], a[0]); den = E.sub(S(b[0], a[0]), S(b[2], a[2]), rc); }
     else if (plane === 4) { num = E.sub(r(-a[2]), r(a[1]), rc); den = E.sub(S(b[1], a[1]), E.neg(S(b[2], a[2])), rc); }
     else { num = S(a[2], a[1]); den = E.sub(S(b[1], a[1]), S(b[2], a[2]), rc); }
-    const t = E.toF64(E.div(num, den, rc), rc), tf = E.toF32(r(t), rc), u = E.toF32(E.sub(r(1), r(t), rc), rc);
-    return a.map((_, c) => f(E.add(r(f(E.mul(r(u), r(a[c]), rc))), r(f(E.mul(r(tf), r(b[c]), rc))), rc)));
+    const t = E.toF64(E.div(num, den, rc), rc), rest = E.toF64(E.sub(r(1), r(t), rc), rc), tf = E.toF32(r(t), rc), u = E.toF32(r(rest), rc);
+    return a.map((_, c) => shaded && c === 3 ? f(E.add(E.mul(r(rest), r(a[c]), rc), E.mul(r(t), r(b[c]), rc), rc)) : f(E.add(r(f(E.mul(r(u), r(a[c]), rc))), r(f(E.mul(r(tf), r(b[c]), rc))), rc)));
   };
   let poly = verts;
   for (const plane of [1, 2, 4, 8]) {
