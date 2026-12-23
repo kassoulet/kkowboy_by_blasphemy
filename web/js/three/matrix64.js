@@ -19,6 +19,7 @@ export function multiply(A, B, rc) {
 const sincos = (angle, rc) => [E.toF32(E.sin(r(angle)), rc), E.toF32(E.cos(r(angle)), rc)];
 export function rotateX(angle, rc) { const [s, c] = sincos(angle, rc), m = identity(); m[5] = c; m[6] = s; m[9] = -s; m[10] = c; return m; }
 export function rotateY(angle, rc) { const [s, c] = sincos(angle, rc), m = identity(); m[0] = c; m[2] = -s; m[8] = s; m[10] = c; return m; }
+export function rotationZ(angle, rc) { const [s, c] = sincos(angle, rc), m = identity(); m[0] = c; m[1] = s; m[4] = -s; m[5] = c; return m; }   // 0x43d50
 export function translate(x, y, z) { const m = identity(); m[12] = x; m[13] = y; m[14] = z; return m; }
 export function scale(s) { const m = identity(); m[0] = m[5] = m[10] = s; return m; }   // 0x43f80
 // p * M for p = (x, y, z, 1) (0x3ae50)

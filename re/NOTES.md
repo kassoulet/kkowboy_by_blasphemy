@@ -466,3 +466,20 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
 - Checks: `slot_frame_check` 1931-2153 223/223; `thingie_check` every 11th frame, all stages 0 differing; `port_par.mjs` all slots.
 - `Demo.startAt(slot)`; `port_par.mjs` cuts at slot starts with a noise-filled surface: 27 s for frames 1-2153.
 - Next: slot 6 (render 0x2bc50, frames 2154-2543): metaballs, 4 balls on a 26^3 grid, polygonised by 0x2a780 / 0x2af00.
+
+## Session 24, continued: slot 6 (metaballs) finished, frames 1-2543 exact
+- Render 0x2bc50, setup 0x2bbc0, event 0x2c410, load 0x2ba60. Field 26^3 (f32, 0x745a20), base + sum (1-d)^4 (1 + depth*ripple) with
+  d = |2(p-ball)|^2, a ball dropped as soon as the partial sum passes 1; ripple 0x756cc0 = (cos 19x + cos 19y + cos 19z)/3 at round to
+  nearest (load time). base = 0.2f - 0.3, depth = 0.6f + 0.4, ball path amplitude 0.2f + 0.3, f = the 0.5^(rate dt) flash.
+- Marching squares 0x2b210 on slices of constant l then constant j (the third loop, constant i, has an empty range); case table 0x1061f8;
+  two passes: link the segments through the shared edge points, then draw each with Catmull-Rom tangents (0x2af00) rescaled to the
+  chord; level = LOG[trunc(14400/z^2 * length)].
+- Curve tables 0x35880 and segment 0x361f0 at CW 0xb3f: `curve64.js`. The magic-number conversion works at 64 bits, round up = ceil.
+- Captions kkbtop/kkbbot.png: the files already hold premultiplied colours, the loader stores them as they are (32 edge pixels each differ
+  if multiplied again). Blend 0x37588: dst*(255-a) packed, + 1.5*2^60, rounded up: blue up, green and red down.
+- Cues: the event handler gets every music row; the slice window moves by one per row (0x1128-0x1139 out, 0x113b-0x1227 in, 0x1238- out).
+  `tools/slot_cues.mjs` lists them (0x100b-0x130f, 197 rows); `timeline.js rows()` = floor(5578.6 + 5.6 i), offset fitted, 197/197 equal.
+  All 197 reach the part on the first frame whose start count is > the cue count (>= fits only 133): confirms the slot 3 rule.
+- Results: `slot_frame_check` 2154-2543 390/390; `port_par` all slots exact (35 s); `port_test 1 2543` uninterrupted, 0 differing (76 s).
+- Next: slot 7 (render 0x211e0, event 0x22010, frames 2544-): a 64x33 grid of 3D points (0x10ec70) moved by sines, a tube-like texture
+  coordinate per point, drawn as 8x8 blocks from an 8-bit texture written with scrolling text, over a cycling background (0x10caf0).

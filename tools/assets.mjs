@@ -11,5 +11,6 @@ export async function loadAssets() {
   a.amokk = files.get('amokk2.3ds'); a.cldsmap = await png('cldsmap2.png');
   for (let i = 0; i < 8; i++) a.circles.push(await png(`circ00${i}0.png`));
   a.thingie = files.get('thingie3.3ds'); a.coloursp = await png('coloursp.png'); a.clrtext = await png('clrtext.png');
+  for (const n of ['kkbback', 'kkbtop', 'kkbbot']) a[n] = await png(n + '.png');
   return a;
 }
