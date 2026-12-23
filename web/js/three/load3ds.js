@@ -10,7 +10,7 @@ export function load3ds(bytes) {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const u16 = p => dv.getUint16(p, true), u32 = p => dv.getUint32(p, true), f32 = p => dv.getFloat32(p, true);
   const cstr = p => { let s = ''; while (bytes[p]) s += String.fromCharCode(bytes[p++]); return [s, p + 1]; };
-  const scene = { meshes: [], nodes: [], frames: null };
+  const scene = { meshes: [], nodes: [], frames: null, camera: null };
   const children = (start, end, fn) => { for (let p = start; p + 6 <= end;) { const id = u16(p), len = u32(p + 2); if (len < 6) break; fn(id, p + 6, p + len); p += len; } };
   // keyframer track: u16 flags, 8 bytes unused, u32 key count, then per key: u32 frame, u16 spline flags (+ one float32 per set
   // bit: tension, continuity, bias, ease to, ease from), then `size` float32 values
@@ -54,6 +54,13 @@ export function load3ds(bytes) {
             else if (id === 0xb022) node.scale = track(s, e, 3);
           });
           scene.nodes.push(node);
+        } else if (id === 0xb003 || id === 0xb004) {   // camera and its target (one camera)
+          const cam = scene.camera ||= {};
+          children(s, e, (sub, s, e) => {
+            if (sub === 0xb020) cam[id === 0xb003 ? 'position' : 'target'] = track(s, e, 3);
+            else if (sub === 0xb023) cam.fov = track(s, e, 1);
+            else if (sub === 0xb024) cam.roll = track(s, e, 1);
+          });
         }
       });
     });

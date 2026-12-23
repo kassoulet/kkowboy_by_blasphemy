@@ -497,3 +497,18 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
 - Results: `cloth_check` 0 differing on 794 frames; `port_par` slots 0-7 exact, timing 0, golden 0 (38 s).
 - Next: slot 8 (vtable 0x1056b4: load 0x1daf0, prepare 0x1e600, setup 0x1eac0, render 0x1eb10, event 0x1ec80), a 3DS scene of the slot 3
   engine drawn in two passes (0x3ea40 selects the pass, 0x3ebc0 renders), a picture added by 0x372c0, fade out from cue 0x1934 (0x39f00).
+
+## Session 24, continued: slot 8, the animation of soejler.3ds (frames 3338-3795)
+- Time in the file: f32((t - t0 + 1500) * 0.075), file frames 0-250. Camera01 with position (17 keys), target (7), roll (6); Arc01 / Arc04
+  with 251 position and 13 rotation keys; the other ten objects have one key. All TCB and ease values are 0 in this file: the
+  tension / continuity / bias terms are transcribed but only checked at 0, ease (0x3ff60) is not ported (throws).
+- `three/tracks.js`: tangents 0x404c0 (inner), 0x40640 / 0x40710 (first / last key), Hermite 0x40dc0 / 0x412c0; rotations 0x41490 (keys are
+  relative: q = key * previous) and 0x419a0 (De Casteljau with slerp 0x44d60); view 0x3fca0 = translate(-p) * Ry * Rx * Rz.
+- Two errors of the slot 3 `keyframer.js`, invisible with unit scale and those angles, found here: the axis is multiplied by the
+  unrounded sine (0x44a40), and the local matrix is (scale * rotation) * translation, not rotation * scale. Slots 3-5 stay exact.
+- acos (0x59ce2) uses the 80-bit constant 0x108ac0 = pi/2 cut to 53 bits.
+- Results: `tracks_check` 3338-3795 0 differing (view and matrices bit for bit).
+- Left for slot 8: geometry with environment coordinates (0x3b5c0), perspective-correct coordinates (0x3cec0), sort mode 1 (0x3ed00) over
+  two scene passes (tag01 and gulv01 alone, then the rest), drawers 0x451a0 (flat fill, runs of `fistp` rounding), 0x48310 -> 0x47420 (mip-
+  mapped, perspective-correct every 8x8 block, texture = mip chain 0x33f50) and 0x466f0 (ported in slot 4), gradients and flat shading
+  of 0x1e600, picture pillds4.png (0x372c0, bottom right), fade from cue 0x1934.
