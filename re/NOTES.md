@@ -525,3 +525,18 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
 - Cue 0x1934 at count 9033 (row formula and part object agree); slot 9 starts at count 9159, first frame 3796, render 0x28530 (measured).
 - Checks: `port_par` slots 0-8 all exact; `soejler_check` 3338-3795 464185 draws, 0 differing. Speed about 27 ms/frame in node with
   other checks running.
+
+- Uninterrupted `port_test 1 3795`: slots 0-8 all exact, timing 0, golden 0 (113 s, 11.6 ms/frame, other checks running for part of it).
+
+## Session 24, slot 9: state (frames 3796-4146, slot 10 starts at count 9875, frame 4147, render 0x2d960)
+- Part 0x105744: load 0x279d0, setup 0x27fb0, render 0x28530, event 0x28a30. `scenes/rings.js`, `tools/rings_check.mjs` 351/351.
+- Ring table 0x741a48, 20 x 0x60 bytes: mesh, from +4, vFrom +0xc, to +0x14, vTo +0x1c, last time +0x24, inner +0x2c, outer +0x34, 7.0 +0x3c,
+  height +0x44. Setup 0x27450: srand(time ^ 0x5ddfd14), 8 rand() per ring. The captured run's seed is 0x3698ea64 (generator state of frame
+  3796 stepped back 160 times). Then 10 x 0x276a0.
+- Event: rows 02, 0a, 12, ... 3a of patterns 1a-1c toggle word rand() % 4 (after one discarded rand()); rows 1a0a, 1a2a, 1b0a, 1b2a also run
+  10 x (0x276a0, 0x27620). Cue counts follow the row formula.
+- Rounding: setup and frame 3796 run at round to nearest (also the clock read of that frame), the later frames at round up. A chained run
+  needs this in demo.js when the part is wired in.
+- Left: segment mesh 0x26830 (rebuilt every frame per ring, brightness per vertex +0x48), wire figure (made in 0x279d0, 11 x 50 points),
+  drawers 0x45900 (Gouraud) and 0x45030 with line routine 0x49830, wire edge depths (0x28860), camera 0x28585-0x28700, words with 0x372c0
+  at opacity < 1 (0x37702, 64-bit model).
