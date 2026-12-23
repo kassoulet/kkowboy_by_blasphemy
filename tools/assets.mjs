@@ -1,0 +1,14 @@
+// tools/assets.mjs: the assets of web/js/demo.js, read from KKOWBOY.DAT in node (used by the test tools).
+import fs from 'fs'; import zlib from 'zlib';
+import { readDat } from '../web/js/dat.js';
+import { decodePng } from '../web/js/png.js';
+import { makeSprite } from '../web/js/sprite.js';
+export async function loadAssets() {
+  const files = readDat(fs.readFileSync(new URL('../KKOWBOY.DAT', import.meta.url))), png = n => decodePng(files.get(n), b => zlib.inflateSync(b));
+  const a = { files, png, rast: (await png('rast.png')).pixels, logo: makeSprite(await png('kklogoo.png')), os: [], circles: [] };
+  for (const n of ['os1.png', 'os2.png', 'os3.png']) a.os.push(makeSprite(await png(n)));
+  a.objekkt = files.get('objekkt.3ds'); a.glenzb = await png('glenzb.png');
+  a.amokk = files.get('amokk2.3ds'); a.cldsmap = await png('cldsmap2.png');
+  for (let i = 0; i < 8; i++) a.circles.push(await png(`circ00${i}0.png`));
+  return a;
+}

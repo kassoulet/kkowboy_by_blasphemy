@@ -39,7 +39,7 @@ port is rendered chained from golden frame 1, state carried across parts). Scene
 | 4 | 1586-1930 | amokk2.3ds, three nested breathing boxes (two environment-mapped, one flat) over the circ*.png pictures (`scenes/amokk.js`) | **exact 345/345** |
 | 5-12 | 1931-5818 | | not ported |
 
-Check: `sh tools/capped.sh node tools/port_test.mjs 1 1930` (47 s, 390 MB; `capped.sh` limits the memory): the port runs chained from frame 1 and every frame 1-1930 equals the oracle's 512x256
+Check: `sh tools/capped.sh node tools/port_par.mjs 1930` (22 s; port chained, oracle split over 3 workers; `capped.sh` limits the memory; `port_test.mjs 1 1930` does the same in one process, 47 s): the port runs chained from frame 1 and every frame 1-1930 equals the oracle's 512x256
 frame (the oracle itself equals the golden on frames 3-1930, checked in the same run); which part renders and the clock it gets equal the
 oracle's render call on all 1930 frames. Port speed in node: 9.8 ms/frame on average over frames 1-1930 (slot 3: about 10 ms/frame, slot 4: about 21).
 Unit checks against the oracle's memory: slot 2 `node tools/warp_check.mjs`; slot 3 `node tools/load3ds_check.mjs` (3DS reader, mesh
