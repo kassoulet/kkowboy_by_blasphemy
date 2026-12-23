@@ -15,7 +15,7 @@ export const renderTime = k => clock(COUNT0 + goldenTicks[k - 1]);   // t passed
 // script slots: music position range, counter value at which the music reached the start position (= the end position of the
 // previous slot: parts run strictly in sequence) and at which each listened-to position was reached (measured on the recompile
 // oracle: entry start times at +0xe, part event times; still to be derived from the XM's order/row timing)
-// slot 6 reacts to every music row. A row lasts 5.6 ticks (0.08 s at 70 Hz); the offset is fitted: all 197 rows measured on the oracle
+// slots 6 and 7 react to every music row. A row lasts 5.6 ticks (0.08 s at 70 Hz); the offset is fitted: all 510 rows measured on the oracle
 // (tools/slot_cues.mjs) are reproduced.
 function rows(from, to) {
   const ev = {}, index = p => (p >> 8) * 64 + (p & 255), i0 = index(0x100b);
@@ -31,7 +31,8 @@ export const SCRIPT = [
     0xd04: 4710, 0xd0a: 4744, 0xd14: 4800, 0xd1a: 4833, 0xd24: 4889, 0xd2a: 4923, 0xd34: 4979, 0xd3a: 5013, 0xe04: 5069 } },
   { slot: 5, startPos: 0xe0a, endPos: 0x100a, startCount: 5103, events: { 0xf0a: 5214 } },
   { slot: 6, startPos: 0x100a, endPos: 0x1310, startCount: 5575, events: rows(0x100b, 0x130f) },
-  { slot: 7, startPos: 0x1310, endPos: null, startCount: 6682, events: {} },
+  { slot: 7, startPos: 0x1310, endPos: 0x180a, startCount: 6682, events: rows(0x1311, 0x1809) },
+  { slot: 8, startPos: 0x180a, endPos: null, startCount: 8442, events: {} },
 ];
 // counter value at which slot s is marked done (its end position reached), when known
 export const endCount = s => SCRIPT[s + 1] ? SCRIPT[s + 1].startCount : Infinity;

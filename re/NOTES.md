@@ -483,3 +483,17 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
 - Results: `slot_frame_check` 2154-2543 390/390; `port_par` all slots exact (35 s); `port_test 1 2543` uninterrupted, 0 differing (76 s).
 - Next: slot 7 (render 0x211e0, event 0x22010, frames 2544-): a 64x33 grid of 3D points (0x10ec70) moved by sines, a tube-like texture
   coordinate per point, drawn as 8x8 blocks from an 8-bit texture written with scrolling text, over a cycling background (0x10caf0).
+
+## Session 24, continued: slot 7 (rippling cloth with scrolling names) finished, frames 1-3337 exact
+- Correction to the line above: the picture is not a tunnel; 64x33 grid, x fixed (-16000 + 500 i), y (from -8000 + 500 j) += 170 sin(...)
+  every frame (accumulates: a seek must replay), z = 2500 sin(rings round a moving centre). `scenes/cloth.js` has the formulas.
+- Scroll T = trunc(9 dt + extra); extra += push, push-- each frame; cues 0x1312.. set push (35-45) and the nearness 0x585e90 = 10000
+  (+300 per frame back to 16000); every row after 0x161f adds 2 to push. One text column of font.png (3165x142, stride 0xc5d) per
+  scroll unit into a 1024-column ring (rows 40-179). String at 0x1017ad (387 characters; checked equal in the port).
+- Angle about the view axis: 3.1415 + 0.5 sin(T 3.1415/3600), computed at the end of a frame for the next one.
+- 8x8 blocks (59x31), u, v, shade in 24.8 interpolated by >>3; texel 255 = transparent; lightness = table 0x2cdf58 = clamp(shade -
+  texel - 1), pixel moved towards white. Captions blended by 0x1ffe0 -> 0x37588 as in slot 6.
+- Cues: `slot_cues` 2544-3337: 313 rows 0x1311-0x1809, all equal to the formula fitted on slot 6 (510/510 in total).
+- Results: `cloth_check` 0 differing on 794 frames; `port_par` slots 0-7 exact, timing 0, golden 0 (38 s).
+- Next: slot 8 (vtable 0x1056b4: load 0x1daf0, prepare 0x1e600, setup 0x1eac0, render 0x1eb10, event 0x1ec80), a 3DS scene of the slot 3
+  engine drawn in two passes (0x3ea40 selects the pass, 0x3ebc0 renders), a picture added by 0x372c0, fade out from cue 0x1934 (0x39f00).

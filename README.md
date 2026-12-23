@@ -39,13 +39,15 @@ port is rendered chained from golden frame 1, state carried across parts). Scene
 | 4 | 1586-1930 | amokk2.3ds, three nested breathing boxes (two environment-mapped, one flat) over the circ*.png pictures (`scenes/amokk.js`) | **exact 345/345** |
 | 5 | 1931-2153 | thingie3.3ds as dark antialiased crease lines and additive faces, text columns subtracted from coloursp.png (`scenes/thingie.js`, `line.js`) | **exact 223/223** |
 | 6 | 2154-2543 | four rippled metaballs drawn as stacks of glowing contour curves over kkbback.png (`scenes/blob.js`, `curve64.js`) | **exact 390/390** |
-| 7-12 | 2544-5818 | | not ported |
+| 7 | 2544-3337 | names of demo groups scrolling over a rippling cloth, ten-picture background loop (`scenes/cloth.js`) | **exact 794/794** |
+| 8-12 | 3338-5818 | | not ported |
 
-Check: `sh tools/capped.sh node tools/port_par.mjs` (35 s; `capped.sh` limits the memory): every frame 1-2543 equals the oracle's 512x256
-frame, the oracle equals the golden on frames 3-2543, and which part renders and the clock it gets equal the oracle's render call on all
-2543 frames. It cuts the run at slot starts: slots 0-2 run chained from frame 1, slots 3 to 6 each start on a surface filled with
-noise, which shows they carry nothing over. The uninterrupted chain in one process, `tools/port_test.mjs 1 2543` (76 s), gives the same:
-0 differing. Port speed in node in that run: 11.3 ms/frame on average (another check was running for part of it); slot 4 is the slowest.
+Check: `sh tools/capped.sh node tools/port_par.mjs` (38 s; `capped.sh` limits the memory): every frame 1-3337 equals the oracle's 512x256
+frame, the oracle equals the golden on frames 3-3337, and which part renders and the clock it gets equal the oracle's render call on all
+3337 frames. It cuts the run at slot starts: slots 0-2 run chained from frame 1, slots 3 to 7 each start on a surface filled with
+noise, which shows they carry nothing over. The uninterrupted chain in one process was last run on frames 1-2543
+(`tools/port_test.mjs 1 2543`, 76 s): 0 differing. Port speed in node in that run: 11.3 ms/frame on average (another check was running
+for part of it); slot 4 is the slowest.
 Unit checks against the oracle's memory: slot 2 `node tools/warp_check.mjs`; slot 3 `node tools/load3ds_check.mjs` (3DS reader, mesh
 bake, face planes, weld/adjacency, normals: 0 differing), `node tools/glenz_check.mjs 1290 1585` (breathing, normals, keyframer local
 matrix, camera/view/projection, camera-space vertices, screen coordinates, back-face face list, shading rotation, face colours from the
@@ -57,13 +59,15 @@ tools/amokk_order_check.mjs` (depth-sorted draw list equal to the original's dra
 tools/amokk_drawer_check.mjs FRAME` (each face drawer call alone, checked on frames 1586, 1600, 1653, 1700 and 1800 only);
 slot 5 `node tools/thingie_check.mjs FIRST LAST STEP` (line table, crease masks, view, vertices, text, draw list, every drawer call
 alone; run on every 11th frame); slot 6 has no stage check, only its final frames and its cue list (`node tools/slot_cues.mjs 2154 2543 2c410`:
-the 197 music rows it receives, counts equal to the port's).
+the 197 music rows it receives, counts equal to the port's);
+slot 7 `node tools/cloth_check.mjs FIRST LAST` (scroll, push, angle, grid heights and depths, projection, shades, text texture: 0
+differing on all 794 frames).
 
 Slot 3's x87 state is part of the port: the load-time precalc runs at CW 0x37f (double precision, `fpu53.js`), frame 1290 starts at the
 captured CW 0 (24-bit), and from its first face drawer on (fldcw 0xb3f) the demo runs at 64-bit precision rounding up, except inside
 0x3d000 (finit: round to nearest) until the next drawer; the demo clock itself switches to the 64-bit round-up computation
 (`timeline.js clock64`). Music cues whose tick count is exactly a frame's start count reach the part on the next frame (first seen on two
-slot 3 cues, then confirmed on the 197 cues of slot 6; the rule is measured on the oracle, not derived from the main loop).
+slot 3 cues, then confirmed on the 510 cues of slots 6 and 7; the rule is measured on the oracle, not derived from the main loop).
 
 What is not exact / not checked: frames 1-2 match the oracle but not the golden (known golden artefact, above); the slot-0 state at golden
 frame 0 (the capture starts mid-scene: radius scale + 9216 point radii) is data from the snapshot (`web/js/data/intro_state.js`); the
