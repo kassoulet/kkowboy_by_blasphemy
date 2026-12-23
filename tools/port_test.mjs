@@ -2,22 +2,13 @@
 // golden frame 1, next to the recompile oracle (re/oracle), and compare the 512x256 frames FIRST..LAST (the oracle's LFB window,
 // itself exact vs the Unicorn golden re/golden/run4 from frame 3 on; checked here too). The port's timing (which part renders,
 // the clock t passed to render) is checked against the render call the oracle made.
-import fs from 'fs'; import zlib from 'zlib';
 import { createOracle, openGolden } from '../re/oracle/oracle.mjs';
-import { readDat } from '../web/js/dat.js';
-import { decodePng } from '../web/js/png.js';
-import { makeSprite } from '../web/js/sprite.js';
+import { loadAssets } from './assets.mjs';
 import { Demo } from '../web/js/demo.js';
 import { surfaceToBgr } from '../web/js/surface.js';
 import { clock, clock64, frameCount } from '../web/js/timeline.js';
 const FIRST = +(process.argv[2] || 1), LAST = +(process.argv[3] || 1289);
-const files = readDat(fs.readFileSync(new URL('../KKOWBOY.DAT', import.meta.url)));
-const png = async n => decodePng(files.get(n), b => zlib.inflateSync(b));
-const assets = { rast: (await png('rast.png')).pixels, logo: makeSprite(await png('kklogoo.png')), os: [] };
-for (const n of ['os1.png', 'os2.png', 'os3.png']) assets.os.push(makeSprite(await png(n)));
-assets.objekkt = files.get('objekkt.3ds'); assets.glenzb = await png('glenzb.png');
-assets.amokk = files.get('amokk2.3ds'); assets.cldsmap = await png('cldsmap2.png'); assets.circles = [];
-for (let i = 0; i < 8; i++) assets.circles.push(await png(`circ00${i}0.png`));
+const assets = await loadAssets();
 const o = createOracle(), gold = openGolden(), demo = new Demo(assets);
 o.restore(0);
 const renders = [0x312d0, 0x2e120, 0x29bb0, 0x2f540, 0x2cd20, 0x2ec90, 0x2bc50, 0x211e0, 0x1eb10, 0x28530, 0x2d960, 0x222e0, 0x1e050];

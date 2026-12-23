@@ -11,6 +11,7 @@ import { PurpleScene } from './scenes/purple.js';
 import { WarpScene } from './scenes/warp.js';
 import { GlenzScene } from './scenes/glenz.js';
 import { AmokkScene } from './scenes/amokk.js';
+import { ThingieScene } from './scenes/thingie.js';
 import { introState } from './data/intro_state.js';
 import { clearBorder } from './surface.js';
 
@@ -23,11 +24,14 @@ class SunPart {
 }
 
 export class Demo {
+  static PORTED = 6;   // slots 0-5
   // assets: { rast: Uint8Array (RAST.PNG grey), logo: sprite (KKLOGOO.PNG), os: [3 sprites] (OS1-3.PNG), objekkt: OBJEKKT.3DS bytes,
-  //   glenzb: GLENZB.PNG decoded, amokk: AMOKK2.3DS bytes, circles: [CIRC0000.PNG .. CIRC0070.PNG] and cldsmap: CLDSMAP2.PNG decoded }
+  //   glenzb: GLENZB.PNG decoded, amokk: AMOKK2.3DS bytes, circles: [CIRC0000.PNG .. CIRC0070.PNG] and cldsmap: CLDSMAP2.PNG decoded,
+  //   thingie: THINGIE3.3DS bytes, coloursp / clrtext: COLOURSP.PNG / CLRTEXT.PNG decoded }
   constructor(assets) {
     this.parts = [new SunPart(new SunScene(assets.rast, assets.logo, introState)), new PurpleScene(assets.os), new WarpScene(),
-      new GlenzScene(assets.objekkt, assets.glenzb), new AmokkScene(assets.amokk, assets.circles, assets.cldsmap)];
+      new GlenzScene(assets.objekkt, assets.glenzb), new AmokkScene(assets.amokk, assets.circles, assets.cldsmap),
+      new ThingieScene(assets.thingie, assets.coloursp, assets.clrtext)];
     this.surface = new Uint32Array(512 * 256);
     // the golden starts in the middle of slot 0, already set up
     this.slot = 0; this.started = true; this.k = 0; this.delivered = new Set();
@@ -37,6 +41,11 @@ export class Demo {
     this.parts[0].setup(clock(SCRIPT[0].startCount));
   }
   get ported() { return this.parts.length; }
+  // first frame drawn by slot s: the one after the frame that saw the previous slot's end position
+  static firstFrame(s) { let k = 1; if (s) { while (frameCount(k) < SCRIPT[s].startCount) k++; k++; } return k; }
+  // jump: the next step() draws the first frame of slot s. Slots from 3 on redraw the whole surface and share no state, so a jump to
+  // them gives the chained run's frames (checked by tools/port_par.mjs on a surface full of noise); slots 1 and 2 are not checked.
+  startAt(s) { this.slot = s; this.started = false; this.k = Demo.firstFrame(s) - 1; this.cw64 = s > 3; for (const e of [...this.delivered]) if (e.startsWith(s + ':')) this.delivered.delete(e); }
   // render frame k = this.k + 1 into this.surface (with the flip's border blanking); returns the slot that rendered it
   step() {
     const clk = this.cw64 ? clock64 : clock, k = ++this.k, c = frameCount(k), t = clk(c);

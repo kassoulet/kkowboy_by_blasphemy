@@ -449,3 +449,20 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
 - Cue counts measured with `tools/slot_events.mjs` (15 cues 0xc14-0xe04; 0xe0a is the end position, slot 5 starts at count 5103).
 - Results: `port_test 1 1930` 417 + 632 + 240 + 296 + 345 exact, timing 0 differing, oracle vs golden 0 differing;
   `amokk_order_check` 345/345; `amokk_drawer_check` 1586, 1600, 1653, 1700, 1800: 0 differing.
+
+## Session 24, continued: slot 5 (thingie3.3ds) finished, frames 1-2153 exact
+- Render 0x2ec90 on 0x10bc7c (512x256). coloursp.png indices copied, 3 x clrtext.png (12x6246) subtracted by 0x38550 at x = 10, 22, 34,
+  y = trunc(tl*speed + 256 - 6246 + offset), speeds 0.7 / 0.8 / 0.6; offsets part +0x2c/+0x30/+0x34 = trunc(rand*0.15259+100), generator
+  seeded from the clock at load (0x50bd0 ^ 0xbde2a4): 4548, 1389, 2720 in the captured run (data in the port).
+- Camera: (rotY(tl*0.003) * rotX(tl*0.012)) * translate(tl*0.38 - 60, 0, 160). Cue 0xf0a (count 5214, the only one): the current matrix
+  is kept (+0x78), then ((rotation(kept) * rotY(-0.003 dt)) * rotX(0.012 dt)) * translate(tl*0.27 - 60, 0, 160), flash amp 0.4 rate 0.018.
+- Vertices 0x2e870: v * (pow(|v|/99, s) * 99 / |v|), s = f32(flash + sin(tl*0.03)*0.7 + 0.8), at round up, before 0x3d000.
+- Hedra01 (class two-sided flag +0xb): wire drawer 0x45030, face +0x54 = edge mask (bit c = edge c -> c+1), made at load by 0x3d3b0:
+  edge drawn when it has no neighbour, or a neighbour later in the list with cos(planes) as float32 < 1. 2592/2592 masks equal.
+  The clipper gives the kept point and the cut point the bit of the edge being walked.
+- Line 0x49950 -> 0x498c0 (0x107244): clip to 1..W-2 / 1..H-2, longer axis, 0.32 minor fraction, two pixels per step darkened by the
+  table 0x49720 (0.3 per channel). Bounds registers: esi = H until the axes are swapped, then W (swapping them drops steep lines
+  with x > 254). The drawer keeps the rounding mode it finds: nearest until the first flat face of the frame, then up.
+- Checks: `slot_frame_check` 1931-2153 223/223; `thingie_check` every 11th frame, all stages 0 differing; `port_par.mjs` all slots.
+- `Demo.startAt(slot)`; `port_par.mjs` cuts at slot starts with a noise-filled surface: 27 s for frames 1-2153.
+- Next: slot 6 (render 0x2bc50, frames 2154-2543): metaballs, 4 balls on a 26^3 grid, polygonised by 0x2a780 / 0x2af00.

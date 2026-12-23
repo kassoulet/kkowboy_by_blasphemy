@@ -10,5 +10,6 @@ export async function loadAssets() {
   a.objekkt = files.get('objekkt.3ds'); a.glenzb = await png('glenzb.png');
   a.amokk = files.get('amokk2.3ds'); a.cldsmap = await png('cldsmap2.png');
   for (let i = 0; i < 8; i++) a.circles.push(await png(`circ00${i}0.png`));
+  a.thingie = files.get('thingie3.3ds'); a.coloursp = await png('coloursp.png'); a.clrtext = await png('clrtext.png');
   return a;
 }

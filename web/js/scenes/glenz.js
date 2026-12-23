@@ -247,7 +247,9 @@ export const outcode = (x, y, z) => (-z > x ? 1 : 0) | (x > z ? 2 : 0) | (-z > y
 //   1: (-za - xa) / ((xb - xa) - (za - zb))     2: (za - xa) / ((xb - xa) - (zb - za))
 //   4: (-za - ya) / ((yb - ya) - (za - zb))     8: (za - ya) / ((yb - ya) - (zb - za))
 // verts: array of [x, y, z] or, for textured faces, [x, y, z, u, v] (float32 values; 0x3bdc0 cuts u, v at +0x38/+0x3c the same way). Returns the clipped polygon, or null when fewer than 3 points are left.
-export function clipPolygon(verts) {
+// mask (optional): bit i = edge from point i to the next is drawn (face +0x54); both the kept point and the cut point take the bit
+// of the edge being walked, the clipped polygon's bits are returned as poly.mask.
+export function clipPolygon(verts, mask = 0) {
   const f = x => E.toF32(x, 0), S = (a, b) => E.sub(r(a), r(b), 0);
   const cross = (plane, a, b) => {
     let num, den;
@@ -260,15 +262,17 @@ export function clipPolygon(verts) {
   };
   let poly = verts;
   for (const plane of [1, 2, 4, 8]) {
-    const out = [];
+    const out = []; let bits = 0;
     for (let i = 0; i < poly.length; i++) {
       const a = poly[i], b = poly[i + 1 < poly.length ? i + 1 : 0];
       const ain = !(outcode(a[0], a[1], a[2]) & plane), bin = !(outcode(b[0], b[1], b[2]) & plane);
-      if (ain) out.push(a);
-      if (ain !== bin) out.push(cross(plane, a, b));
+      const bit = (mask >> i) & 1;
+      if (ain) { bits |= bit << out.length; out.push(a); }
+      if (ain !== bin) { bits |= bit << out.length; out.push(cross(plane, a, b)); }
     }
-    poly = out;
+    poly = out; mask = bits;
   }
+  poly.mask = mask;
   return poly.length >= 3 ? poly : null;
 }
 

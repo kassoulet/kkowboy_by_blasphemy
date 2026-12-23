@@ -1,36 +1,34 @@
-// tools/port_par.mjs [LAST] [WORKERS]: the check of port_test.mjs, faster. The port runs chained from frame 1 to LAST in this process;
-// the oracle's frames come from WORKERS child processes (default 3, ~300 MB each), each starting at a checkpoint and covering its own
-// range, which also compare the oracle with the golden. Frames are compared by SHA-1, render function and clock by value.
-import { fork } from 'child_process'; import { createHash } from 'crypto';
-import { frameCount, clock, clock64 } from '../web/js/timeline.js';
-const sha = b => createHash('sha1').update(b).digest('hex');
-if (process.argv[2] === '--oracle') {
-  const [a, b] = process.argv.slice(3).map(Number), { createOracle, openGolden } = await import('../re/oracle/oracle.mjs');
-  const o = createOracle(), gold = openGolden(), ref = new Uint8Array(512 * 256 * 3), rows = []; o.goto(a - 1);
-  for (let k = a; k <= b; k++) { o.step(); o.frame(ref); rows.push([k, sha(ref), o.lastRender.fn, o.lastRender.t, k < 3 || Buffer.compare(ref, gold.frame(k)) === 0]); }
-  process.send(rows, () => process.exit(0));
+// tools/port_par.mjs [LAST]: the check of port_test.mjs in parallel processes (~320 MB each, at most 4 at a time). The frames are cut at
+// slot starts: slots 0-2 run chained from frame 1, every later slot starts with Demo.startAt on a surface filled with noise (nothing
+// may leak from one slot to the next). Each process runs port and oracle side by side, compares pixels, part and clock, and the
+// oracle with the golden. `port_test.mjs 1 LAST` is the same check as one uninterrupted chain (slower).
+import { fork } from 'child_process';
+import { Demo } from '../web/js/demo.js';
+import { SCRIPT, frameCount, clock, clock64 } from '../web/js/timeline.js';
+const RENDERS = [0x312d0, 0x2e120, 0x29bb0, 0x2f540, 0x2cd20, 0x2ec90, 0x2bc50, 0x211e0, 0x1eb10, 0x28530, 0x2d960, 0x222e0, 0x1e050];
+if (process.argv[2] === '--segment') {
+  const [slot0, a, b] = process.argv.slice(3).map(Number), { createOracle, openGolden } = await import('../re/oracle/oracle.mjs');
+  const { loadAssets } = await import('./assets.mjs'), { surfaceToBgr } = await import('../web/js/surface.js');
+  const o = createOracle(), gold = openGolden(), demo = new Demo(await loadAssets()), x = new Uint8Array(512 * 256 * 3), y = new Uint8Array(512 * 256 * 3), per = {}, bad = []; let timing = 0, goldBad = 0;
+  if (slot0) { demo.startAt(slot0); for (let i = 0; i < demo.surface.length; i++) demo.surface[i] = Math.imul(i, 2654435761) >>> 0; }
+  o.goto(a - 1);
+  for (let k = a; k <= b; k++) {
+    o.step(); const t0 = performance.now(), slot = demo.step(), p = per[slot] ||= { a: k, ok: 0, n: 0, ms: 0 }; p.ms += performance.now() - t0; p.b = k; p.n++;
+    if (Buffer.compare(surfaceToBgr(demo.surface, x), o.frame(y)) === 0) p.ok++; else bad.push(k);
+    if (o.lastRender.fn !== RENDERS[slot] || o.lastRender.t !== (k > 1290 ? clock64 : clock)(frameCount(k))) timing++;
+    if (k >= 3 && Buffer.compare(y, gold.frame(k)) !== 0) goldBad++;
+  }
+  process.send({ per, bad, timing, goldBad }, () => process.exit(0));
 } else {
-  const { loadAssets } = await import('./assets.mjs'), { Demo } = await import('../web/js/demo.js'), { surfaceToBgr } = await import('../web/js/surface.js');
-  const LAST = +(process.argv[2] || 1930), N = +(process.argv[3] || 3), T0 = Date.now(), ref = [], jobs = [];
-  for (let i = 0; i < N; i++) {
-    const a = Math.floor(LAST * i / N) + 1, b = Math.floor(LAST * (i + 1) / N);
-    jobs.push(new Promise((res, rej) => { const c = fork(new URL(import.meta.url).pathname, ['--oracle', a, b]); let got = false;
-      c.on('message', rows => { got = true; for (const r of rows) ref[r[0]] = r; res(); }); c.on('exit', code => { if (!got) rej(new Error(`oracle ${a}-${b} exit ${code}`)); }); }));
-  }
-  const all = Promise.all(jobs); all.catch(() => {});
-  const demo = new Demo(await loadAssets()), frame = new Uint8Array(512 * 256 * 3), mine = [], ms = {};
-  for (let k = 1; k <= LAST; k++) { const p = performance.now(), slot = demo.step(); ms[slot] = (ms[slot] || 0) + performance.now() - p; mine[k] = [slot, sha(surfaceToBgr(demo.surface, frame))]; }
-  await all;
-  const renders = [0x312d0, 0x2e120, 0x29bb0, 0x2f540, 0x2cd20, 0x2ec90, 0x2bc50, 0x211e0, 0x1eb10, 0x28530, 0x2d960, 0x222e0, 0x1e050];
-  const per = {}, bad = []; let timing = 0, gold = 0;
-  for (let k = 1; k <= LAST; k++) {
-    const [slot, h] = mine[k], [, rh, fn, t, g] = ref[k], p = per[slot] ||= { a: k, ok: 0, n: 0 }; p.b = k; p.n++;
-    if (h === rh) p.ok++; else bad.push(k);
-    if (fn !== renders[slot] || t !== (k > 1290 ? clock64 : clock)(frameCount(k))) timing++;
-    if (!g) gold++;
-  }
-  for (const s in per) console.log(`slot ${s}: frames ${per[s].a}-${per[s].b}: exact ${per[s].ok}/${per[s].n}, ${(ms[s] / per[s].n).toFixed(1)} ms/frame`);
+  const T0 = Date.now(), LAST = +(process.argv[2] || 1e9), segs = [], ends = [];
+  const lastPorted = Demo.PORTED - 1, end = s => SCRIPT[s + 1] ? Demo.firstFrame(s + 1) - 1 : Infinity;
+  for (const s of [0, ...Array.from({ length: lastPorted - 2 }, (_, i) => i + 3)]) { const a = Demo.firstFrame(s), b = Math.min(LAST, end(s || 2)); if (a <= b) segs.push([s, a, b]); }
+  let bad = [], timing = 0, gold = 0; const queue = [...segs].sort((p, q) => (q[2] - q[1]) - (p[2] - p[1])), rows = [];
+  const worker = async () => { for (let s; (s = queue.shift());) await new Promise((res, rej) => { let got = null; const c = fork(new URL(import.meta.url).pathname, ['--segment', ...s]);
+    c.on('message', m => { got = m; }); c.on('exit', code => { if (!got) return rej(new Error(`segment ${s} exit ${code}`)); for (const [k, p] of Object.entries(got.per)) rows.push([+k, p]); bad.push(...got.bad); timing += got.timing; gold += got.goldBad; res(); }); }); };
+  await Promise.all([0, 1, 2, 3].map(worker));
+  for (const [s, p] of rows.sort((x, y) => x[0] - y[0])) console.log(`slot ${s}: frames ${p.a}-${p.b}: exact ${p.ok}/${p.n}, ${(p.ms / p.n).toFixed(1)} ms/frame (${Math.min(4, segs.length)} processes running)`);
   console.log(`timing differing ${timing}; oracle vs golden differing (k >= 3) ${gold}; ${((Date.now() - T0) / 1000).toFixed(1)} s`);
-  if (bad.length) console.log(bad.length, 'differing:', bad.slice(0, 30).join(' '));
+  if (bad.length) console.log(bad.length, 'differing:', bad.sort((p, q) => p - q).slice(0, 30).join(' '));
   process.exit(bad.length || timing || gold ? 1 : 0);
 }

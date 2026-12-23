@@ -37,11 +37,15 @@ port is rendered chained from golden frame 1, state carried across parts). Scene
 | 2 | 1050-1289 | warped grid, green feedback (`scenes/warp.js`) | **exact 240/240** |
 | 3 | 1290-1585 | eight translucent breathing glenz layers of objekkt.3ds over the glenzb.png blueprint (`scenes/glenz.js`, `three/*.js`) | **exact 296/296** |
 | 4 | 1586-1930 | amokk2.3ds, three nested breathing boxes (two environment-mapped, one flat) over the circ*.png pictures (`scenes/amokk.js`) | **exact 345/345** |
-| 5-12 | 1931-5818 | | not ported |
+| 5 | 1931-2153 | thingie3.3ds as dark antialiased crease lines and additive faces, text columns subtracted from coloursp.png (`scenes/thingie.js`, `line.js`) | **exact 223/223** |
+| 6-12 | 2154-5818 | | not ported |
 
-Check: `sh tools/capped.sh node tools/port_par.mjs 1930` (22 s; port chained, oracle split over 3 workers; `capped.sh` limits the memory; `port_test.mjs 1 1930` does the same in one process, 47 s): the port runs chained from frame 1 and every frame 1-1930 equals the oracle's 512x256
-frame (the oracle itself equals the golden on frames 3-1930, checked in the same run); which part renders and the clock it gets equal the
-oracle's render call on all 1930 frames. Port speed in node: 9.8 ms/frame on average over frames 1-1930 (slot 3: about 10 ms/frame, slot 4: about 21).
+Check: `sh tools/capped.sh node tools/port_par.mjs` (27 s; `capped.sh` limits the memory): every frame 1-2153 equals the oracle's 512x256
+frame, the oracle equals the golden on frames 3-2153, and which part renders and the clock it gets equal the oracle's render call on all
+2153 frames. It cuts the run at slot starts: slots 0-2 run chained from frame 1, slots 3, 4 and 5 each start on a surface filled with
+noise, which shows they carry nothing over. The uninterrupted chain from frame 1 to 2153 was also run once (0 differing, before the
+cutting was added); `tools/port_test.mjs 1 2153` does it in one process. Port speed in node, one process, up to frame 1930: 9.8 ms/frame
+on average, slot 4 about 21; slot 5 21 ms/frame (measured next to 3 oracle processes).
 Unit checks against the oracle's memory: slot 2 `node tools/warp_check.mjs`; slot 3 `node tools/load3ds_check.mjs` (3DS reader, mesh
 bake, face planes, weld/adjacency, normals: 0 differing), `node tools/glenz_check.mjs 1290 1585` (breathing, normals, keyframer local
 matrix, camera/view/projection, camera-space vertices, screen coordinates, back-face face list, shading rotation, face colours from the
@@ -50,7 +54,9 @@ being observable in memory), `node tools/glenz_frame_check.mjs 1290 1585` (whole
 from the oracle: 296/296 exact), `node tools/fpu64_check.mjs` (the 64-bit x87 model: 5,000,000 results, 0 differing);
 slot 4 `node tools/amokk_check.mjs` (state, breathing, view, environment coordinates, screen coordinates), `node
 tools/amokk_order_check.mjs` (depth-sorted draw list equal to the original's drawer calls on 345/345 frames), `node
-tools/amokk_drawer_check.mjs FRAME` (each face drawer call alone, checked on frames 1586, 1600, 1653, 1700 and 1800 only).
+tools/amokk_drawer_check.mjs FRAME` (each face drawer call alone, checked on frames 1586, 1600, 1653, 1700 and 1800 only);
+slot 5 `node tools/thingie_check.mjs FIRST LAST STEP` (line table, crease masks, view, vertices, text, draw list, every drawer call
+alone; run on every 11th frame).
 
 Slot 3's x87 state is part of the port: the load-time precalc runs at CW 0x37f (double precision, `fpu53.js`), frame 1290 starts at the
 captured CW 0 (24-bit), and from its first face drawer on (fldcw 0xb3f) the demo runs at 64-bit precision rounding up, except inside
@@ -60,7 +66,8 @@ slot 3 cues; the rule is a fit to the oracle, not derived from the main loop).
 
 What is not exact / not checked: frames 1-2 match the oracle but not the golden (known golden artefact, above); the slot-0 state at golden
 frame 0 (the capture starts mid-scene: radius scale + 9216 point radii) is data from the snapshot (`web/js/data/intro_state.js`); the
-script's tick counts (part starts, music cues) are measured on the oracle, not yet derived from the XM; the port is not in the player yet
+script's tick counts (part starts, music cues) are measured on the oracle, not yet derived from the XM; the three start offsets of
+slot 5's text columns come from a generator the demo seeds with the clock at load, so they are the captured run's values; the port is not in the player yet
 and has not run in a browser; slot 3's frustum clipper (0x3c3e3) is checked only through the final pixels.
 Scenes 0-2 run with the x87 control word the emulator left (0 = 24-bit precision), which degrades the
 magic-number tricks: the logo blender's background terms (slot 0), and the curve plotter's fixed-point conversion, which sends every
