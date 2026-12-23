@@ -1,6 +1,6 @@
 # regprobe.py OUT : gold3.py schedule + a code hook. env RPK=frame, RPA=hex code addrs (comma), RPR=regs (comma, default EAX,EBX,ECX,EDX,ESI,EDI), RPM=hex dword addrs, RPS=n stack dwords from esp. RPF=1 adds ST0 (80-bit) after the address. Trace mode: see RPT below. FRAMES=dir also writes dir/frames.zl + ev.jsonl (gold3 format) from the start frame on.
 # CKOUT=file:K[,K2..] (file may contain %d = frame) saves a full checkpoint (CPU, x87, memory, arena, emucore + schedule state) at the return of blit K; CKIN=file starts from such a checkpoint
-# (skips the replay from /tmp/kk/ck.pkl, ~20 min to frame 1900 -> seconds).
+# (skips the replay from ~/tmp/claude/kk/ck.pkl, ~20 min to frame 1900 -> seconds).
 # Writes one line per hit during frame RPK (hex values) to OUT and exits at the end of that frame. Derived from gold3.py: "flip-locked tick" golden (same idea as ../acme_303/re/gold2.py). Phase 1 = gold.py/snap.py schedule (ISR every 3M instructions) until the
 # return of blit 0. After that the ISR is NOT injected on an instruction grid: it is injected only the first time the frame-wait loop (0x1d450) is reached after a blit,
 # d[k] times (d = tick counts per frame of golden/run2/ev.jsonl), each run to completion (iret back to 0x1d450). The recompile does exactly this (R.H.tick), so no
@@ -12,7 +12,7 @@ from unicorn.x86_const import *
 RG=['EAX','EBX','ECX','EDX','ESI','EDI','EBP','ESP','EIP','EFLAGS','CS','DS','ES','SS','FS','GS']
 FPR=[UC_X86_REG_FP0+i for i in range(8)]
 CKIN=os.environ.get('CKIN')
-r,mem,ar,pit,ex=pickle.load(open('/tmp/kk/ck.pkl','rb')) if not CKIN else pickle.load(open(CKIN,'rb'))[:5]
+r,mem,ar,pit,ex=pickle.load(open(os.path.expanduser('~/tmp/claude/kk/ck.pkl'),'rb')) if not CKIN else pickle.load(open(CKIN,'rb'))[:5]
 E.mu.mem_write(E.ARENA,ar); E.mu.mem_write(0,mem)
 for k,v in r.items(): E.w(k,v)
 E.files.clear(); E.files.update(ex['files']); E.nextfd[:]=ex['nextfd']; E.arena_ptr[:]=ex['arena']; E.nextsel[:]=ex['nextsel']; E.dosptr[:]=ex['dosptr']; E.vectors.update(ex['vectors']); E.keybytes[:]=[]

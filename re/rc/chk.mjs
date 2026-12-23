@@ -3,7 +3,7 @@ import fs from 'fs'; import zlib from 'zlib';
 import * as R from './js/x86rt.mjs';
 import * as G from './js/kk.gen.mjs';
 import { createCore } from './core.mjs';
-const [,, DIR, GOLD, K00, NF0] = process.argv, K0 = +K00, NF = +NF0, SNAP = process.env.SNAP || '/tmp/kk/s/k0';
+const [,, DIR, GOLD, K00, NF0] = process.argv, K0 = +K00, NF = +NF0, SNAP = process.env.SNAP || process.env.HOME + '/tmp/claude/kk/s/k0';
 const TK = JSON.parse(fs.readFileSync(new URL('./ticks.json', import.meta.url)));
 const core = createCore(R, G, TK.tick); core.loadBase(JSON.parse(fs.readFileSync(SNAP + '.json')), fs.readFileSync(SNAP + '.bin'));
 const CH = JSON.parse(fs.readFileSync(DIR + '/chains.json'));

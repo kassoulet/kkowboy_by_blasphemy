@@ -1,11 +1,11 @@
 // mkck.mjs OUTDIR [NFRAMES] [CK] : one sequential pass of the SHADOW build (gen.sh with SHADOW=1 OUT=js/kk.shadow.mjs) from the snapshot k0 that records, per frame boundary,
 // the resume chain of the guest call stack (-> chains.json) and, every CK frames (default 100), a checkpoint (guest memory pages that differ from the snapshot + JS-side state -> ck/ck_<k>.bin, ck.json).
-// env SNAP (default /tmp/kk/s/k0), GOLD (golden dir, compares every frame when given).
+// env SNAP (default ~/tmp/claude/kk/s/k0), GOLD (golden dir, compares every frame when given).
 import fs from 'fs'; import zlib from 'zlib';
 import * as R from './js/x86rt.mjs';
 import * as G from './js/kk.shadow.mjs';
 import { createCore } from './core.mjs';
-const [,, OUT, N0, CK0] = process.argv, NF = +(N0 || 5818), CK = +(CK0 || 100), SNAP = process.env.SNAP || '/tmp/kk/s/k0';
+const [,, OUT, N0, CK0] = process.argv, NF = +(N0 || 5818), CK = +(CK0 || 100), SNAP = process.env.SNAP || process.env.HOME + '/tmp/claude/kk/s/k0';
 const TK = JSON.parse(fs.readFileSync(new URL('./ticks.json', import.meta.url)));
 const j = JSON.parse(fs.readFileSync(SNAP + '.json')), bin = fs.readFileSync(SNAP + '.bin');
 const core = createCore(R, G, TK.tick); core.loadBase(j, bin); core.setSuspend(false);

@@ -1,8 +1,8 @@
-# golden capture from /tmp/kk/ck.pkl: frame = LFB snapshot each time the screen blit (0x59920) finishes a pass, with MIDAS order/row
+# golden capture from ~/tmp/claude/kk/ck.pkl: frame = LFB snapshot each time the screen blit (0x59920) finishes a pass, with MIDAS order/row
 import pickle,struct,sys,json,os
 import emucore as E
 from unicorn import *
-r,mem,ar,pit,ex=pickle.load(open('/tmp/kk/ck.pkl','rb'))
+r,mem,ar,pit,ex=pickle.load(open(os.path.expanduser('~/tmp/claude/kk/ck.pkl'),'rb'))
 E.mu.mem_write(E.ARENA,ar); E.mu.mem_write(0,mem)
 for k,v in r.items(): E.w(k,v)
 E.files.clear(); E.files.update(ex['files']); E.nextfd[:]=ex['nextfd']; E.arena_ptr[:]=ex['arena']; E.nextsel[:]=ex['nextsel']; E.dosptr[:]=ex['dosptr']; E.vectors.update(ex['vectors']); E.keybytes[:]=[]

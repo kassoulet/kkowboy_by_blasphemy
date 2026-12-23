@@ -1,8 +1,9 @@
 # restore ck.pkl, run N chunks with LFB-write + EIP histogram
+import os
 import pickle,struct,sys,time,collections
 import emucore as E
 from unicorn import *
-r,mem,ar,pit,ex=pickle.load(open('/tmp/kk/ck.pkl','rb'))
+r,mem,ar,pit,ex=pickle.load(open(os.path.expanduser('~/tmp/claude/kk/ck.pkl'),'rb'))
 E.mu.mem_write(E.ARENA,ar); E.mu.mem_write(0,mem)
 for k,v in r.items(): E.w(k,v)
 E.files.clear(); E.files.update(ex['files']); E.nextfd[:]=ex['nextfd']; E.arena_ptr[:]=ex['arena']; E.nextsel[:]=ex['nextsel']; E.dosptr[:]=ex['dosptr']; E.vectors.update(ex['vectors']); E.keybytes[:]=[]
@@ -20,5 +21,5 @@ for k in range(N):
     E.run(st,n=PER); st=E.ireg('EIP')
     lfb=bytes(E.mu.mem_read(0x30000000,640*480*3)); nz=sum(1 for b in lfb[::97] if b)
     if nz>best*1.5 and nz>50:
-        best=nz; Image.frombytes('RGB',(640,480),lfb).save('/tmp/kk/g_%04d.png'%k); saved+=1; print('FRAME',k,nz,hex(E.u32(0x10c998)),flush=True)
+        best=nz; Image.frombytes('RGB',(640,480),lfb).save(os.path.expanduser('~/tmp/claude/kk/g_%04d.png')%k); saved+=1; print('FRAME',k,nz,hex(E.u32(0x10c998)),flush=True)
     if k%100==0: print(k,nz,flush=True)

@@ -25,7 +25,7 @@ for k in range(NCH):
     E.run(start,n=PER); start=E.ireg('EIP')
     if k==CK:
         import pickle; R=['EAX','EBX','ECX','EDX','ESI','EDI','EBP','ESP','EIP','EFLAGS','CS','DS','ES','SS','FS','GS']
-        pickle.dump(({r:E.ireg(r) for r in R},bytes(E.mu.mem_read(0,0x5400000)),bytes(E.mu.mem_read(E.ARENA,E.arena_ptr[0]-E.ARENA)),list(pit),{'files':E.files,'nextfd':E.nextfd,'arena':E.arena_ptr,'nextsel':E.nextsel,'dosptr':E.dosptr,'vectors':E.vectors}),open('/tmp/kk/ck.pkl','wb')); print('CKPT',k,flush=True)
+        pickle.dump(({r:E.ireg(r) for r in R},bytes(E.mu.mem_read(0,0x5400000)),bytes(E.mu.mem_read(E.ARENA,E.arena_ptr[0]-E.ARENA)),list(pit),{'files':E.files,'nextfd':E.nextfd,'arena':E.arena_ptr,'nextsel':E.nextsel,'dosptr':E.dosptr,'vectors':E.vectors}),open(os.path.expanduser('~/tmp/claude/kk/ck.pkl'),'wb')); print('CKPT',k,flush=True)
     if k%20==0:
         d=bytes(E.mu.mem_read(E.LFB,640*480*3)); h=hashlib.md5(d).hexdigest()[:8]
         print(k,hex(start),sum(1 for b in d if b),h,'pit',pit[-4:],'pos',hex(E.u32(0x10c998)),'lfbw',sum(lw.values()),'nzw',lwv[0],[(hex(a<<4),n) for a,n in lw.most_common(3)],flush=True); lw.clear(); lwv[0]=0

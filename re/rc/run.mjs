@@ -48,8 +48,8 @@ R.H.frame = () => { R.gh.fill(NaN);
   for (let y = 0; y < 256; y++) { const o = L + ((112 + y) * 640 + 64) * 3; for (let x = 0; x < 1536; x++) if (R.m8[o + x] !== g[y * 1536 + x]) d++; }
   if (process.env.DIAG && d) { let x0=1e9,x1=-1,y0=1e9,y1=-1,mx=0; for (let y=0;y<256;y++){const o=L+((112+y)*640+64)*3; for(let x=0;x<1536;x++){const e=Math.abs(R.m8[o+x]-g[y*1536+x]); if(e){x0=Math.min(x0,x/3|0);x1=Math.max(x1,x/3|0);y0=Math.min(y0,y);y1=Math.max(y1,y);mx=Math.max(mx,e);}}} console.log('  diag frame',k,'bbox x',x0,x1,'y',y0,y1,'maxerr',mx); }
   if (d === 0) ok++; else { bad++; badl.push([k, d]); if (firstBad < 0) firstBad = k; if (bad < +(process.env.NBAD||4)) console.log('frame', k, 'differs in', d, 'bytes'); }
-  if (process.env.DUMPF && k === +process.env.DUMPF) { const a=Buffer.alloc(256*1536); for (let y=0;y<256;y++) for(let x=0;x<1536;x++) a[y*1536+x]=R.m8[0x30000000+((112+y)*640+64)*3+x]; fs.writeFileSync('/tmp/kk/s/js.rgb',a); fs.writeFileSync('/tmp/kk/s/gold.rgb',g); }
-  if (process.env.DUMP && k === +process.env.DUMP) fs.writeFileSync(process.env.DUMPOUT||'/tmp/kk/s/dump.bin', R.m8.subarray(0, 0x5400000));
+  if (process.env.DUMPF && k === +process.env.DUMPF) { const a=Buffer.alloc(256*1536); for (let y=0;y<256;y++) for(let x=0;x<1536;x++) a[y*1536+x]=R.m8[0x30000000+((112+y)*640+64)*3+x]; fs.writeFileSync(process.env.HOME + '/tmp/claude/kk/s/js.rgb',a); fs.writeFileSync(process.env.HOME + '/tmp/claude/kk/s/gold.rgb',g); }
+  if (process.env.DUMP && k === +process.env.DUMP) fs.writeFileSync(process.env.DUMPOUT||process.env.HOME + '/tmp/claude/kk/s/dump.bin', R.m8.subarray(0, 0x5400000));
   if (process.env.PROG && k % +process.env.PROG === 0) console.log('progress', k, 'exact', ok, 'bad', bad, ((Date.now() - t0) / (k - K0)).toFixed(1), 'ms/frame');
   if (k >= K0 + N) throw new Done();
   if (TAIL) { const nt = ev[k][2] - ev[k - 1][2]; for (let i = 0; i < Math.min(TAIL, nt); i++) isr(); }

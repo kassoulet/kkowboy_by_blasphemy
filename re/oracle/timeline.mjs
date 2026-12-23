@@ -2,7 +2,7 @@
 // (70 Hz tick count, t in 1/100 s as passed to render) and the music position. Prints the scene table (frame ranges per script slot).
 import fs from 'fs';
 import { createOracle } from './oracle.mjs';
-const out = process.argv[2] || '/tmp/kkowboyf-agent/timeline.json';
+const out = process.argv[2] || process.env.HOME + '/tmp/claude/kkowboyf-agent/timeline.json';
 const o = createOracle(), rows = [];
 o.restore(0);
 const t0 = Date.now();
