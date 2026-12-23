@@ -433,3 +433,19 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
 - Commits: d4d43d5 keyframer, 593b4ac palettes/colours, 99ce06f background, 3317f05 camera space, ce9d2d9 perspective, 0cdd0c8
   back faces, 8343000 clipper + drawer + GlenzScene, f953305 wiring.
 - Next: slot 4 (render 0x2cd20, frames 1586-...).
+
+## Session 24 (2026-12-23): slot 4 (amokk) finished, frames 1-1930 exact chained
+- **Why the previous session crashed**: `amokk_drawer_check.mjs` kept a copy of the 786 KB back buffer per drawer call (thousands per
+  frame): 16 GB of typed arrays (outside the V8 heap, so --max-old-space-size does not stop it), global OOM, the terminal's whole scope
+  killed. It now keeps one buffer (270 MB peak). Run node tools through `tools/capped.sh` (systemd scope, MEMCAP, no swap).
+- Render 0x2cd20: buffer 0x10bc78 (512x384) cleared, the current circ00N0.png (N = cue counter mod 8, copied by 0x34610 at the cue)
+  expanded by 0x3aa20 into 0x10bc7c = its rows 64-319, then the three boxes sorted together. Light = z column of the camera with
+  normalised columns, at round to nearest (after 0x3d000's finit), Box02 shaded by 0x3d620 with the palette built at load
+  (gradients black / (50,70,50) / (80,80,80)). Texture of Box01/Box03 = cldsmap2.png through the 0x39d40 level table at 0.4.
+- Clipped polygons: 0x3bdc0 also cuts u, v (+0x38/+0x3c), same formula as the position.
+- Flip border: 0x1d3d0 blanks the border of the 512x384 buffer, so on screen only columns 0 and 511 (rows 64 and 319 stay).
+- Drawer 0x483e0: `sbb dl,dl` runs twice (blue, then red), so the low byte of the u fraction is the RED carry mask. With the blue mask
+  exactly one pixel of the 345 frames was wrong (frame 1653).
+- Cue counts measured with `tools/slot_events.mjs` (15 cues 0xc14-0xe04; 0xe0a is the end position, slot 5 starts at count 5103).
+- Results: `port_test 1 1930` 417 + 632 + 240 + 296 + 345 exact, timing 0 differing, oracle vs golden 0 differing;
+  `amokk_order_check` 345/345; `amokk_drawer_check` 1586, 1600, 1653, 1700, 1800: 0 differing.

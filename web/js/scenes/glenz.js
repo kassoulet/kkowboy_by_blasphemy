@@ -246,7 +246,7 @@ export const outcode = (x, y, z) => (-z > x ? 1 : 0) | (x > z ? 2 : 0) | (-z > y
 // per component. t for each plane (a = cur, b = next):
 //   1: (-za - xa) / ((xb - xa) - (za - zb))     2: (za - xa) / ((xb - xa) - (zb - za))
 //   4: (-za - ya) / ((yb - ya) - (za - zb))     8: (za - ya) / ((yb - ya) - (zb - za))
-// verts: array of [x, y, z] (float32 values). Returns the clipped polygon, or null when fewer than 3 points are left.
+// verts: array of [x, y, z] or, for textured faces, [x, y, z, u, v] (float32 values; 0x3bdc0 cuts u, v at +0x38/+0x3c the same way). Returns the clipped polygon, or null when fewer than 3 points are left.
 export function clipPolygon(verts) {
   const f = x => E.toF32(x, 0), S = (a, b) => E.sub(r(a), r(b), 0);
   const cross = (plane, a, b) => {
@@ -256,7 +256,7 @@ export function clipPolygon(verts) {
     else if (plane === 4) { num = E.sub(r(-a[2]), r(a[1]), 0); den = E.sub(S(b[1], a[1]), E.neg(S(b[2], a[2])), 0); }
     else { num = S(a[2], a[1]); den = E.sub(S(b[1], a[1]), S(b[2], a[2]), 0); }
     const t = E.toF64(E.div(num, den, 0), 0), tf = Math.fround(t), u = Math.fround(E.toF64(E.sub(r(1), r(t), 0), 0));
-    return [0, 1, 2].map(c => f(E.add(r(f(E.mul(r(u), r(a[c]), 0))), r(f(E.mul(r(tf), r(b[c]), 0))), 0)));
+    return a.map((_, c) => f(E.add(r(f(E.mul(r(u), r(a[c]), 0))), r(f(E.mul(r(tf), r(b[c]), 0))), 0)));
   };
   let poly = verts;
   for (const plane of [1, 2, 4, 8]) {

@@ -16,6 +16,8 @@ const png = async n => decodePng(files.get(n), b => zlib.inflateSync(b));
 const assets = { rast: (await png('rast.png')).pixels, logo: makeSprite(await png('kklogoo.png')), os: [] };
 for (const n of ['os1.png', 'os2.png', 'os3.png']) assets.os.push(makeSprite(await png(n)));
 assets.objekkt = files.get('objekkt.3ds'); assets.glenzb = await png('glenzb.png');
+assets.amokk = files.get('amokk2.3ds'); assets.cldsmap = await png('cldsmap2.png'); assets.circles = [];
+for (let i = 0; i < 8; i++) assets.circles.push(await png(`circ00${i}0.png`));
 const o = createOracle(), gold = openGolden(), demo = new Demo(assets);
 o.restore(0);
 const renders = [0x312d0, 0x2e120, 0x29bb0, 0x2f540, 0x2cd20, 0x2ec90, 0x2bc50, 0x211e0, 0x1eb10, 0x28530, 0x2d960, 0x222e0, 0x1e050];

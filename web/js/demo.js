@@ -10,6 +10,7 @@ import { SunScene } from './scenes/sun.js';
 import { PurpleScene } from './scenes/purple.js';
 import { WarpScene } from './scenes/warp.js';
 import { GlenzScene } from './scenes/glenz.js';
+import { AmokkScene } from './scenes/amokk.js';
 import { introState } from './data/intro_state.js';
 import { clearBorder } from './surface.js';
 
@@ -23,10 +24,10 @@ class SunPart {
 
 export class Demo {
   // assets: { rast: Uint8Array (RAST.PNG grey), logo: sprite (KKLOGOO.PNG), os: [3 sprites] (OS1-3.PNG), objekkt: OBJEKKT.3DS bytes,
-  //   glenzb: GLENZB.PNG decoded }
+  //   glenzb: GLENZB.PNG decoded, amokk: AMOKK2.3DS bytes, circles: [CIRC0000.PNG .. CIRC0070.PNG] and cldsmap: CLDSMAP2.PNG decoded }
   constructor(assets) {
     this.parts = [new SunPart(new SunScene(assets.rast, assets.logo, introState)), new PurpleScene(assets.os), new WarpScene(),
-      new GlenzScene(assets.objekkt, assets.glenzb)];
+      new GlenzScene(assets.objekkt, assets.glenzb), new AmokkScene(assets.amokk, assets.circles, assets.cldsmap)];
     this.surface = new Uint32Array(512 * 256);
     // the golden starts in the middle of slot 0, already set up
     this.slot = 0; this.started = true; this.k = 0; this.delivered = new Set();
@@ -53,7 +54,7 @@ export class Demo {
       if (ev[pos] < c && !this.delivered.has(s + ':' + pos)) { this.delivered.add(s + ':' + pos); this.parts[s].event(pos, clk(ev[pos])); }
     this.parts[s].render(t, this.surface);
     if (s === 3) this.cw64 = true;
-    clearBorder(this.surface);
+    if (!this.parts[s].ownBorder) clearBorder(this.surface);   // slot 4 flips a taller buffer: other border
     if (endCount(s) <= c) { this.slot++; this.started = false; }
     return s;
   }
