@@ -1,8 +1,7 @@
 // scenes/amokk.js - script slot 4 (render 0x2cd20, frames 1586-1930): amokk2.3ds, three nested boxes (Box01-03) breathing on a sine,
 // depth-sorted together over a circ*.png background that changes on music cues. Ported so far: the part state (setup 0x2cc80,
-// event 0x2cfb0), the box scales, the breathing (0x2c6e0) and the camera. Not ported yet: background change 0x34610, the
-// depth-sorted scene draw (sort mode 1: 0x3cf50 face depth, 0x3ed00 buckets, 0x3ed70 walk) and the face drawers 0x466f0 (Box01)
-// and 0x483e0 (Box03); Box02 uses the flat additive drawer 0x45500 of slot 3.
+// event 0x2cfb0), the box scales, the breathing (0x2c6e0), the camera, the depth-sorted draw list and the face drawers 0x466f0
+// (Box01) and 0x483e0 (Box03); Box02 uses the flat additive drawer 0x45500 of slot 3. Not ported yet: background change 0x34610.
 // x87: the whole slot runs after slot 3's face drawers, at CW 0xb3f (64-bit precision, round up) outside 0x3d000.
 // Surface: this part draws on the whole 512x384 back buffer (centre 255.5, 191.5); the screen shows its rows 64-319.
 import * as E from '../fpu64.js';
@@ -101,5 +100,69 @@ export class AmokkGeometry {
       }
     });
     return [...buckets.keys()].sort((a, b) => a - b).flatMap(k => buckets.get(k));
+  }
+}
+
+// ---- affine texture mappers (0x46210 via 0x466f0 for Box01; 0x483e0 for Box03) ----
+// 32.32 fixed point the way the drawers make it: value + 1.5*2^20 stored as a double at round up = ceil(value * 2^32) on the 2^-32 grid;
+// the low dword is the fraction, the low byte of the high dword the (wrapping) integer part used as texel coordinate.
+const TWO32 = 2 ** 32;
+const fixed = ext => { const D = E.roundInt(E.mul(ext, r(TWO32), 2), 2); const hi = Math.floor(D / TWO32); return [hi & 0xff, D - hi * TWO32]; };
+// gradient of attribute W over the triangle's first three points: ((y1-y2)*(w0-w2) - (w1-w2)*(y0-y2)) * inv
+const gradient = (X, Y, W, inv) => fixed(E.mul(E.sub(E.mul(E.sub(r(Y(1)), r(Y(2)), 2), E.sub(r(W(0)), r(W(2)), 2), 2),
+  E.mul(E.sub(r(W(1)), r(W(2)), 2), E.sub(r(Y(0)), r(Y(2)), 2), 2), 2), r(inv), 2));
+// 0x46210 (mode 'copy', texel index masked by 0xffff) and 0x483e0 (mode 'add': per-channel saturating add; that loop reuses the low
+// 16 bits of the u fraction register for the carry masks of the blue and green adds, so the u fraction loses them after every pixel).
+// pts: screen points [x0, y0, ...], uv: [u0, v0, ...] (vertex +0x38/+0x3c), tex: Uint32Array(65536). rcBefore: the rounding mode in
+// force when the drawer starts (its area and 1/area are computed before its fldcw 0xb3f): 0 for the first draw after 0x3d000's
+// finit, 2 after another drawer.
+export function drawTextured(surface, pitch, pts, uv, tex, mode, rcBefore) {
+  const n = pts.length / 2, X = i => pts[2 * i], Y = i => pts[2 * i + 1], U = i => uv[2 * i], V = i => uv[2 * i + 1], rb = rcBefore;
+  const area = E.toF64(E.sub(E.mul(E.sub(r(Y(1)), r(Y(2)), rb), E.sub(r(X(0)), r(X(2)), rb), rb),
+    E.mul(E.sub(r(X(1)), r(X(2)), rb), E.sub(r(Y(0)), r(Y(2)), rb), rb), rb), rb);
+  if (area === 0) return false;   // no fldcw either
+  const inv = E.toF64(E.div(r(1), r(area), rb), rb), rc = 2, f = x => E.toF32(x, rc);
+  const [duI, duF] = gradient(X, Y, U, inv), [dvI, dvF] = gradient(X, Y, V, inv);
+  let top = 0, bottom = 0, minY = Y(0), maxY = Y(0);
+  for (let i = 1; i < n; i++) { if (Y(i) < minY) { minY = Y(i); top = i; } else if (Y(i) > maxY) { maxY = Y(i); bottom = i; } }
+  if (top === bottom) return true;
+  let row = Math.ceil(minY) * pitch;
+  const wrap = i => (i + n) % n;
+  const slope = (W, a, b) => f(E.div(E.sub(r(W(b)), r(W(a)), rc), E.sub(r(Y(b)), r(Y(a)), rc), rc));
+  const start = (W, s, a) => f(E.add(E.mul(E.sub(r(Math.ceil(Y(a))), r(Y(a)), rc), r(s), rc), r(W(a)), rc));
+  let li = top, ri = top, lh = 0, rh = 0, lx = 0, ls = 0, lu = 0, lus = 0, lv = 0, lvs = 0, rx = 0, rs = 0;
+  for (;;) {
+    while (lh <= 0) {   // walker 1: +1 round the polygon, carries x, u, v
+      if (li === bottom) return true;
+      const nx = wrap(li + 1); lh = Math.ceil(Y(nx)) - Math.ceil(Y(li));
+      if (lh > 0) { ls = slope(X, li, nx); lx = start(X, ls, li); lus = slope(U, li, nx); lu = start(U, lus, li); lvs = slope(V, li, nx); lv = start(V, lvs, li); }
+      li = nx;
+    }
+    while (rh <= 0) { const nx = wrap(ri - 1); rh = Math.ceil(Y(nx)) - Math.ceil(Y(ri)); if (rh > 0) { rs = slope(X, ri, nx); rx = start(X, rs, ri); } ri = nx; }
+    const cnt = Math.min(lh, rh); lh -= cnt; rh -= cnt;
+    for (let k = 0; k < cnt; k++) {
+      const xs = Math.ceil(lx), xe = Math.ceil(rx);
+      if (xe > xs) {
+        let uI, uF, vI, vF;
+        { const D = Math.ceil(lu * TWO32), hi = Math.floor(D / TWO32); uI = hi & 0xff; uF = D - hi * TWO32; }
+        { const D = Math.ceil(lv * TWO32), hi = Math.floor(D / TWO32); vI = hi & 0xff; vF = D - hi * TWO32; }
+        for (let x = xs, p = row + xs; x < xe; x++, p++) {
+          const t = tex[mode === 'copy' ? ((vI << 8 | uI) & 0xffff) : (vI << 8 | uI)];
+          let s = uF + duF; const cu = s >= TWO32 ? 1 : 0; uF = s - cu * TWO32;
+          s = vF + dvF; const cv = s >= TWO32 ? 1 : 0; vF = s - cv * TWO32;
+          if (mode === 'copy') surface[p] = t;
+          else {
+            const d = surface[p];
+            let b = (t & 0xff) + (d & 0xff), g = ((t >>> 8) & 0xff) + ((d >>> 8) & 0xff), rr = ((t >>> 16) & 0xff) + ((d >>> 16) & 0xff);
+            const mb = b > 0xff ? 0xff : 0, mg = g > 0xff ? 0xff : 0; b = (b & 0xff) | mb; g = (g & 0xff) | mg; rr = rr > 0xff ? 0xff : rr;
+            surface[p] = ((t & 0xff000000) | rr << 16 | g << 8 | b) >>> 0;
+            uF = uF - (uF & 0xffff) + (mg << 8 | mb);   // sbb dl,dl / sbb dh,dh clobber the u fraction's low bytes
+          }
+          uI = (uI + duI + cu) & 0xff; vI = (vI + dvI + cv) & 0xff;
+        }
+      }
+      lx = f(E.add(r(lx), r(ls), rc)); rx = f(E.add(r(rx), r(rs), rc)); lu = f(E.add(r(lu), r(lus), rc)); lv = f(E.add(r(lv), r(lvs), rc));
+      row += pitch;
+    }
   }
 }
