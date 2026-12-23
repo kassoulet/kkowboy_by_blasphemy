@@ -1,6 +1,6 @@
 // scenes/rings.js - script slot 9 (render 0x28530, frames 3796 on): twenty ring segments that grow, shrink and turn at random speeds round a
 // wire figure, and four words at the bottom that light up on music cues. Ported so far: the part's state (setup 0x27fb0 / 0x27450, event
-// 0x28a30, the ring motion at the start of 0x27780, the words' opacity 0x289d1). The drawing is not ported.
+// 0x28a30, the ring motion at the start of 0x27780, the words' opacity 0x289d1) and the segments' meshes (0x26830). The drawing is not ported.
 // x87: 64-bit precision; the part's setup and its first frame run at round to nearest (setup resets the FPU), every later frame at round
 // up (CW 0xb3f, loaded by the first face drawer).
 import * as E from '../fpu64.js';
@@ -73,4 +73,39 @@ export class RingsState {
     const w = this.words[i]; if (w.lit) return 1; rounding = 2;
     return f32(add(mul(r(pow64(0.5, mul(sub(r(t), r(w.time)), r(0.1)), rounding)), r(w.amount)), r(0.2)));
   }
+}
+
+// mesh of one ring segment (0x26830), rebuilt every frame: a bar of rectangular section (inner..outer radius, 0..height) bent from angle 0
+// to `span`, in steps of 0.1257 with the last one cut at the end. Every step has its four corners twice, once for the flat top and bottom
+// (brightness 220) and once for the curved sides (brightness from the direction they face, `start` = the segment's turn); a cap at each end.
+// Returns { count, positions, brightness, faces: [[a, b, c, d], ...] }; closed (span of a full turn): no caps drawn.
+const STEP = F(0.125663713);
+export function segmentMesh({ inner, outer, height, span, start, closed }, mode) {
+  rounding = mode;
+  const P = [], B = [], faces = [];
+  if (!(span > 0)) return { count: 0, positions: P, brightness: B, faces };
+  const put = (radius, c, sn, z, b) => { P.push(f32(mul(r(radius), r(c))), f32(mul(r(radius), r(sn))), z); B.push(b); };
+  const corners = (c, sn, bOuter, bInner) => { put(outer, c, sn, 0, bOuter); put(inner, c, sn, 0, bInner); put(inner, c, sn, height, bInner); put(outer, c, sn, height, bOuter); };
+  const cosine = a => f64(E.cos(r(a))), sine = a => f64(E.sin(r(a))), k = r(127), mid = r(128);
+  const first = f32(sub(mid, mul(E.sin(r(start)), k))); corners(1, 0, first, first);
+  const limit = add(r(span), r(-0.0001)); let angle = 0;
+  const step = () => {
+    const c = cosine(angle), sn = sine(angle), side = mul(E.cos(add(r(angle), r(start))), k);
+    corners(c, sn, 220, 220); corners(c, sn, f32(sub(mid, side)), f32(add(side, mid)));
+  };
+  while (limit.h + limit.l > angle) { step(); angle = f32(add(r(angle), r(STEP))); }
+  const reach = add(r(span), r(STEP)); if (reach.h + reach.l > angle) { angle = span; step(); }
+  const last = f32(add(mul(E.sin(add(r(angle), r(start))), k), mid)); corners(cosine(angle), sine(angle), last, last);
+  const n = B.length;
+  if (!closed) faces.push([0, 1, 2, 3]);
+  for (let j = 4; j < n - 12; j += 8) faces.push([j + 3, j + 2, j + 10, j + 11], [j + 1, j, j + 8, j + 9], [j + 6, j + 5, j + 13, j + 14], [j + 4, j + 7, j + 15, j + 12]);
+  if (!closed) faces.push([n - 3, n - 4, n - 1, n - 2]);
+  return { count: n, positions: P, brightness: B, faces };
+}
+// the segment of a ring as the render passes it: float32 values, span limited to a full turn
+const TURN = 6.283185307179586;
+export function ringSegment(g, mode) {
+  rounding = mode;
+  const start = f32(r(g.from)), length = f32(sub(r(f32(r(g.to))), r(start))), span = length > 0 ? Math.min(length, TURN) : 0;
+  return { inner: f32(r(g.inner)), outer: f32(r(g.outer)), height: 7, span: f32(r(span)), start, closed: !(f32(r(span)) < TURN) };
 }

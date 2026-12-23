@@ -537,6 +537,8 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   10 x (0x276a0, 0x27620). Cue counts follow the row formula.
 - Rounding: setup and frame 3796 run at round to nearest (also the clock read of that frame), the later frames at round up. A chained run
   needs this in demo.js when the part is wired in.
-- Left: segment mesh 0x26830 (rebuilt every frame per ring, brightness per vertex +0x48), wire figure (made in 0x279d0, 11 x 50 points),
+- Segment mesh 0x26830 ported (`segmentMesh`): `rings_check` 0 differing on 1,014,680 vertices. The span is f32(f32(to) - f32(from)): with the
+  unrounded `to` positions were off by an ulp or so.
+- Left: wire figure (made in 0x279d0, 11 x 50 points),
   drawers 0x45900 (Gouraud) and 0x45030 with line routine 0x49830, wire edge depths (0x28860), camera 0x28585-0x28700, words with 0x372c0
   at opacity < 1 (0x37702, 64-bit model).
