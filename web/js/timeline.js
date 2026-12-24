@@ -9,8 +9,9 @@
 import { TICKS0, TICK_DIGITS } from './data/ticks.js';
 export const COUNT0 = 118;
 export const clock = count => Math.fround(Math.fround(count * 100) / 70);
-// golden schedule: cumulative ISR count at the blit of frame k (frame 0 = the snapshot)
-export const goldenTicks = (() => { const a = new Int32Array(TICK_DIGITS.length + 1); a[0] = TICKS0; for (let i = 0; i < TICK_DIGITS.length; i++) a[i + 1] = a[i] + parseInt(TICK_DIGITS[i], 36); return a; })();
+// golden schedule: cumulative ISR count at the blit of frame k (frame 0 = the snapshot). At least one tick per frame: the demo waits for one before
+// it shows a picture; the recorded schedule has a single 0 (frame 5552), where the recompile delivers one too
+export const goldenTicks = (() => { const a = new Int32Array(TICK_DIGITS.length + 1); a[0] = TICKS0; for (let i = 0; i < TICK_DIGITS.length; i++) a[i + 1] = a[i] + Math.max(1, parseInt(TICK_DIGITS[i], 36)); return a; })();
 export const renderTime = k => clock(COUNT0 + goldenTicks[k - 1]);   // t passed to render() for frame k >= 1
 // script slots: music position range, counter value at which the music reached the start position (= the end position of the
 // previous slot: parts run strictly in sequence) and at which each listened-to position was reached (measured on the recompile
@@ -35,7 +36,8 @@ export const SCRIPT = [
   { slot: 8, startPos: 0x180a, endPos: 0x1a0a, startCount: 8442, events: { 0x1934: 9033 } },
   { slot: 9, startPos: 0x1a0a, endPos: 0x1c0a, startCount: 9159, events: rows(0x1a0b, 0x1c09) },
   { slot: 10, startPos: 0x1c0a, endPos: 0x1f0a, startCount: 9875, events: rows(0x1c0b, 0x1f09) },
-  { slot: 11, startPos: 0x1f0a, endPos: null, startCount: 10950, events: {} },
+  { slot: 11, startPos: 0x1f0a, endPos: 0x230a, startCount: 10950, events: { 0x200a: 11307, 0x210a: 11665 } },
+  { slot: 12, startPos: 0x230a, endPos: 0x2610, startCount: 12386, events: { 0x250a: 13099 } },
 ];
 // counter value at which slot s is marked done (its end position reached), when known
 export const endCount = s => SCRIPT[s + 1] ? SCRIPT[s + 1].startCount : Infinity;

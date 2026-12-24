@@ -572,3 +572,25 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
 - Flare 0x352a0: oraflare.png, additive, scale z * 0.018 texels per pixel, 16.16 steps rounded up, no filtering.
 - Tube faces 0x45090: subtractive lines 0x498c0 and additive fill 0x45500, fill first when the winding is positive. Edge masks 0x3d3b0(-0.02): the lower
   numbered face of each pair draws the edge.
+
+## Session 27 (2026-12-24): slots 11 and 12, all 13 parts ported, frames 1-5818 exact
+- **Slot 12** (`web/js/scenes/slidein.js`, render 0x1e050, frames 5149-5818, start count 12386): 68 meshes of slidein.3ds, drawer 0x45500 (flat, additive),
+  front faces, file order (sort mode 0), scale 0.859375 x 1.71875, over endscr.png. File time f32(tl * 0.5); view = camera * translate(0, 0, f32(tl * 0.33 - 60));
+  brightness clamp(1.2 - 0.001 tl). Colours (21,128,181), and (220,118,18) for tube07-43 + cylinder01. The second pass is multiplied by +0x3c = 0
+  and never draws; cue 0x250a only sets its turning speed.
+- The script entry ends at music position 0x2610, reached at frame 5816; after frame 5818 the main loop leaves the script (the oracle stops there).
+- Frame 5552 has 0 ticks in the golden's schedule; the recompile borrows one. `timeline.js` counts at least one tick per frame.
+- **Slot 11** (`web/js/scenes/tunnel.js`, render 0x222e0, tunnel 0x252a0, frames 4840-5148, start count 10950; cues 0x200a / 0x210a = credits on / off):
+  tube of 400 rings x 11 points (0x24910, made at round to nearest), its path a sum of two sines per axis; the camera sits on the path, looks one ring ahead,
+  roll = path difference / 86. 1760 faces per frame, sorted by mean z with quicksort 0x22590.
+  - The sort runs over n + 160 + b08 entries, more than were filled: left-overs of earlier frames are sorted and drawn too. Port keeps the arrays.
+  - Clipping against x = z, x = -z, y = z, y = -z in that order; there is no near plane. Points of clipped faces are projected in place, so later faces see them.
+  - Smear 0x31470: in place, from the centre outwards, 15/16 of the picture enlarged by 1 / 0.9766 + 1/16 of the old pixel; blue rounded up.
+  - The surface is the part's own (0x1718ec0) and never cleared. It overlaps the screen surface (0x173b6c0): 0x22800 bytes = 69 rows before it, so it starts
+    as 69 black rows, then rows 0-186 of slot 10's last picture. It shows in frames 4840-4843; without the shift these four differ (896, 388, 39, 2 pixels).
+  - Credits use the drawer that also blends transparent pixels (d * 255 / 256), like slots 6 and 7: with it skipped, 74 of 309 frames differed.
+- `amokk.js fixed`: frame 4939 differed by 2 pixels before the smear (760 after): a sliver of area 6 has corner values beyond 2^19, where value + 1.5 * 2^20 changes
+  exponent and the stored double's dwords are no longer integer / fraction. Now read from the real double in that case; all slots rerun.
+- Checks on the final code: `port_par` 5818/5818 frames, timing 0, golden 0; `port_test 1 5818` (one chain) the same; `tunnel_check` 0 differing on 309 frames.
+- Left: put the port in the player (worker, seek; a jump to slot 11 has to start at slot 10, slot 10's hair needs a replay from its start), browser test,
+  speed of slot 11 (35-45 ms/frame in node run alone, with other jobs on the machine), script counts from the XM, then the cut-over.

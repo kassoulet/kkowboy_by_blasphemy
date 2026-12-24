@@ -15,6 +15,8 @@ export async function loadAssets() {
   a.soejler = files.get('soejler.3ds');
   a.spirals = []; for (let i = 1; i <= 4; i++) a.spirals.push(await png(`spiral${i}.png`));
   a.hair = files.get('hair.3ds'); a.oraflare = await png('oraflare.png');
+  a.indi = await png('indi.png'); a.credits = [await png('credits1.png'), await png('credits2.png')];
+  a.slidein = files.get('slidein.3ds'); a.endscr = await png('endscr.png');
   a.abc = []; for (let i = 0; i < 20; i += 2) a.abc.push(await png(`abc800${String(i).padStart(2, '0')}.png`));
   return a;
 }

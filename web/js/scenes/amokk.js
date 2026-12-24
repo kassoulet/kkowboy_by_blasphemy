@@ -110,7 +110,12 @@ export class AmokkGeometry {
 // 32.32 fixed point the way the drawers make it: value + 1.5*2^20 stored as a double at round up = ceil(value * 2^32) on the 2^-32 grid;
 // the low dword is the fraction, the low byte of the high dword the (wrapping) integer part used as texel coordinate.
 const TWO32 = 2 ** 32;
-export const fixed = (ext, unit = TWO32) => { const D = E.roundInt(E.mul(ext, r(unit), 2), 2); const hi = Math.floor(D / TWO32); return [hi & 0xff, D - hi * TWO32]; };
+// Past +-2^19 (corner values of slivers) the sum leaves the magic number's exponent and its two dwords mean something else: read them as they are.
+const cell = new DataView(new ArrayBuffer(8));
+export const fixed = (ext, unit = TWO32) => {
+  if (!(Math.abs(ext.h) * unit < 2 ** 51)) { cell.setFloat64(0, E.toF64(E.add(ext, r(1.5 * 2 ** 52 / unit), 2), 2)); return [cell.getUint8(3), cell.getUint32(4)]; }
+  const D = E.roundInt(E.mul(ext, r(unit), 2), 2); const hi = Math.floor(D / TWO32); return [hi & 0xff, D - hi * TWO32];
+};
 // gradient of attribute W over the triangle's first three points: ((y1-y2)*(w0-w2) - (w1-w2)*(y0-y2)) * inv
 export const gradient = (X, Y, W, inv, unit) => fixed(E.mul(E.sub(E.mul(E.sub(r(Y(1)), r(Y(2)), 2), E.sub(r(W(0)), r(W(2)), 2), 2),
   E.mul(E.sub(r(W(1)), r(W(2)), 2), E.sub(r(Y(0)), r(Y(2)), 2), 2), 2), r(inv), 2), unit);

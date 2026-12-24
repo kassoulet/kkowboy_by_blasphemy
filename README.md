@@ -1,6 +1,6 @@
 # kkowboy (Blasphemy & Purple) - reverse engineering + bit-exact web port
 
-> **Work in progress:** the web player still runs a *mechanical translation* of the original machine code (static recompile, one JS line per x86 instruction), which is not a real port. A readable JavaScript port, effect by effect, is being written and will replace it; the recompile stays in `re/` only as a reference to diff the port against.
+> **Work in progress:** the web player still runs a *mechanical translation* of the original machine code (static recompile, one JS line per x86 instruction), which is not a real port. A readable JavaScript port, effect by effect, now covers all 13 parts and will replace it once it runs in the player; the recompile stays in `re/` only as a reference to diff the port against.
 
 DOS demo `KKOWBOY.EXE` (PMODE/W, Watcom C++, x87, MIDAS XM player, 512x256 frames). The 512x256 window sits in a 640x480x24 VBE mode (mode 0x112, pitch 1920, window at x 64, y 112), displayed here with **square pixels (2:1, 512x256)**, an explicit exception to the 4:3 default for DOS demos. The LFB is B,G,R in memory (red mask at bit 16), so the player swaps channels when drawing. The originals (EXE, DAT, XM, ...) are untracked and untouched.
 
@@ -20,7 +20,7 @@ So the whole demo is reproduced exactly except its first two frames, which are b
 - **x87 model (what it took)**: from frame 1290 the guest runs the x87 with CW 0xb3f (64-bit mantissa, round up) and 0x1f3f around frndint. `x86rt.mjs` models each register as a double-double (hi+lo) rounded to the 64-bit grid by RC for add/mul/div/sqrt. Stores to float32, `fist`/`fistp` and `frndint` round the exact pair hi+lo by RC (Session 14): rounding a double "nudged toward lo" instead was wrong whenever the nudge landed on a rounding point (frame 1938: a float32 slope in the antialiased line clipper; frames 3822-4120: Watcom `pow`'s integer-exponent test, `frndint` of 2+1.1e-17 under round-up).
 - The ISR time ring (`counter*100/70`) and the `fcomp` of extended ST0 against a stored double in `f_1d670` decide which script entries run in a frame; they need the extended, directed-rounded value (Session 12).
 
-## Readable port (in progress, not in the player yet)
+## Readable port (all 13 parts done, not in the player yet)
 
 `web/js/` holds the readable JavaScript port, one module per scene, written from the disassembly and diffed frame by frame against the
 recompile used offline as an oracle (`re/oracle/oracle.mjs`, never loaded by the player). Shared pieces: `dat.js` (KKOWBOY.DAT reader),
@@ -43,13 +43,16 @@ port is rendered chained from golden frame 1, state carried across parts). Scene
 | 8 | 3338-3795 | pillars, mirrors and two rings of soejler.3ds, file-animated camera, mip-mapped perspective textures (`scenes/soejler.js`, `three/tracks.js`) | **exact 458/458** |
 | 9 | 3796-4146 | twenty turning ring segments inside a tube of glowing lines, wire cylinder, four words (`scenes/rings.js`) | **exact 351/351** |
 | 10 | 4147-4839 | hairy ball (486 hairs on springs, each a glowing curve) with a flare, two wire tubes, dark sphere, file-animated camera of hair.3ds (`scenes/hair.js`) | **exact 693/693** |
-| 11-12 | 4840-5818 | | not ported |
+| 11 | 4840-5148 | flight through a winding textured tube smeared out from the vanishing point, credits pictures (`scenes/tunnel.js`) | **exact 309/309** |
+| 12 | 5149-5818 | the tubes of slidein.3ds fly together over the end picture and fade (`scenes/slidein.js`) | **exact 670/670** |
 
-Check: `sh tools/capped.sh node tools/port_par.mjs` (56 s; `capped.sh` limits the memory): every frame 1-4839 equals the oracle's 512x256
-frame, the oracle equals the golden on frames 3-4839, and which part renders and the clock it gets equal the oracle's render call on all
-4839 frames. It cuts the run at slot starts: slots 0-2 run chained from frame 1, slots 3 to 10 each start on a surface filled with
-noise, which shows they carry nothing over. The uninterrupted chain in one process,
-`tools/port_test.mjs 1 4839` (122 s), gives the same: 0 differing. Port speed in node in that run: 9.5 ms/frame on average; slot 4 is the slowest.
+Check: `sh tools/capped.sh node tools/port_par.mjs` (164 s on a busy machine; `capped.sh` limits the memory): every frame 1-5818 equals the oracle's 512x256
+frame, the oracle equals the golden on frames 3-5818, and which part renders and the clock it gets equal the oracle's render call on all
+5818 frames. It cuts the run at slot starts: slots 0-2 run chained from frame 1, slots 3 to 10 and 12 each start on a surface filled with
+noise, which shows they carry nothing over; slot 11 runs behind slot 10, whose last picture, 69 rows lower,
+shows in its first four frames (4840-4843): the two parts' surfaces overlap in memory. The uninterrupted chain in one process,
+`tools/port_test.mjs 1 5818` (368 s on the same busy machine), gives the same: 0 differing. Port speed in node in that run: 22.5 ms/frame on average, with other jobs running (9.5 ms
+over frames 1-4839 on a quieter machine). Slot 11 is the slowest: 35-45 ms/frame run alone, so it is at or over the 40 ms budget and still has to be made faster.
 Unit checks against the oracle's memory: slot 2 `node tools/warp_check.mjs`; slot 3 `node tools/load3ds_check.mjs` (3DS reader, mesh
 bake, face planes, weld/adjacency, normals: 0 differing), `node tools/glenz_check.mjs 1290 1585` (breathing, normals, keyframer local
 matrix, camera/view/projection, camera-space vertices, screen coordinates, back-face face list, shading rotation, face colours from the
@@ -67,7 +70,8 @@ differing on all 794 frames); slot 8 `node tools/tracks_check.mjs FIRST LAST` (c
 objects' local matrices: 0 differing on all 458 frames) and `node tools/soejler_check.mjs FIRST LAST` (its 464,185 draws: order, screen
 points, texture coordinates, perspective terms, 0 differing); slot 9 `node tools/rings_check.mjs` (its state and its 1,014,680 mesh vertices on all 351 frames, 0 differing) and
 `node tools/rings_draw_check.mjs LAST FROM` (the rings' 135,339 draws: order, points, shades, and the pixels each one writes, 0 differing) and
-`node tools/rings_all_check.mjs FRAME...` (every draw of a frame in order, tube lines, cylinder and rings, each compared pixel by pixel; run on every third frame, 0 differing).
+`node tools/rings_all_check.mjs FRAME...` (every draw of a frame in order, tube lines, cylinder and rings, each compared pixel by pixel; run on every third frame, 0 differing); slot 11 `node tools/tunnel_check.mjs` (tube tables, path position, sort arrays,
+point records, surface: 0 differing on all 309 frames); slots 10 and 12 have no stage check in `tools/`, only their final frames.
 
 Slot 3's x87 state is part of the port: the load-time precalc runs at CW 0x37f (double precision, `fpu53.js`), frame 1290 starts at the
 captured CW 0 (24-bit), and from its first face drawer on (fldcw 0xb3f) the demo runs at 64-bit precision rounding up, except inside
@@ -75,7 +79,8 @@ captured CW 0 (24-bit), and from its first face drawer on (fldcw 0xb3f) the demo
 (`timeline.js clock64`). Music cues whose tick count is exactly a frame's start count reach the part on the next frame (first seen on two
 slot 3 cues, then confirmed on the 510 cues of slots 6 and 7; the rule is measured on the oracle, not derived from the main loop).
 
-What is not exact / not checked: frames 1-2 match the oracle but not the golden (known golden artefact, above); the slot-0 state at golden
+What is not exact / not checked: the recorded tick schedule gives frame 5552 no tick, where the demo would wait: port and recompile both count one there;
+slot 12's second pass (brightness times a value that stays 0) is left out because it draws nothing; frames 1-2 match the oracle but not the golden (known golden artefact, above); the slot-0 state at golden
 frame 0 (the capture starts mid-scene: radius scale + 9216 point radii) is data from the snapshot (`web/js/data/intro_state.js`); the
 script's tick counts (part starts, music cues) are measured on the oracle, not yet derived from the XM; the three start offsets of
 slot 5's text columns come from a generator the demo seeds with the clock at load, so they are the captured run's values; the port is not in the player yet

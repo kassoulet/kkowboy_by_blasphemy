@@ -135,7 +135,7 @@ export function mipLevel({ sp, uv }) {
 // affine mapper 0x46210.
 const EIGHTH = r(0.125), ONE = r(1), WIDTH = 512;
 export function drawPerspective(surface, pitch, d, tex, level) {
-  const { sp } = d, n = sp.length / 2, X = i => sp[2 * i], Y = i => sp[2 * i + 1], P = perspective(d), { mask, offset } = level, unit = 2 ** (32 - level.level);
+  const { sp } = d, n = sp.length / 2, X = i => sp[2 * i], Y = i => sp[2 * i + 1], P = d.plane || perspective(d), { mask, offset } = level, unit = 2 ** (32 - level.level);
   let area = 0, best = -1, at = 0;   // the three consecutive points with the largest triangle
   for (let i = 0; i < n - 2; i++) {
     const s = E.toF64(E.sub(mul(sub(Y(i + 1), Y(i + 2)), sub(X(i), X(i + 2))), mul(sub(X(i + 1), X(i + 2)), sub(Y(i), Y(i + 2))), RC), RC);
