@@ -1,13 +1,15 @@
-// scenes/rings.js - script slot 9 (render 0x28530, frames 3796 on): twenty ring segments that grow, shrink and turn at random speeds round a
-// wire figure, and four words at the bottom that light up on music cues. Ported so far: the part's state (setup 0x27fb0 / 0x27450, event
-// 0x28a30, the ring motion at the start of 0x27780, the words' opacity 0x289d1) the segments' meshes (0x26830), and
-// their drawing (camera, sort order, drawer 0x45900). Left: the wire figure, the lines and the words.
+// scenes/rings.js - script slot 9 (render 0x28530, frames 3796-4146): twenty ring segments that grow, shrink and turn at random speeds inside a
+// spinning tube of glowing lines, a wire cylinder behind them, and four words across the picture that light up on music cues. The part's state is
+// setup 0x27fb0 / 0x27450, event 0x28a30 and the ring motion at the start of 0x27780; the meshes are made by 0x26830.
 // x87: 64-bit precision; the part's setup and its first frame run at round to nearest (setup resets the FPU), every later frame at round
 // up (CW 0xb3f, loaded by the first face drawer).
 import * as E from '../fpu64.js';
 import { pow64, gradient64, projection, cameraSpace, project, frontFaces, outcode, clipPolygon } from './glenz.js';
 import { gradient, fixed } from './amokk.js';
-import { multiply, rotateX, rotateY, rotationZ, translate } from '../three/matrix64.js';
+import { blendPicture } from './blob.js';
+import { Curves64 } from '../curve64.js';
+import { drawLineAdditive, lineTable } from '../line.js';
+import { multiply, rotateX, rotateY, rotationZ, transform, translate } from '../three/matrix64.js';
 let rounding = 0;   // 0 nearest, 2 up: set at the start of setup, event, advance and opacity
 const r = x => E.ext(x), add = (a, b) => E.add(a, b, rounding), sub = (a, b) => E.sub(a, b, rounding), mul = (a, b) => E.mul(a, b, rounding);
 const f64 = x => E.toF64(x, rounding), f32 = x => E.toF32(x, rounding), F = Math.fround;
@@ -120,30 +122,82 @@ export function ringsView(tl, mode) {
   return multiply(multiply(multiply(rotationZ(roll, mode), rotateX(F(0.4), mode), mode), rotateY(swing, mode), mode), translate(0, 0, 60), mode);
 }
 const SCALE_X = 1.21875, SCALE_Y = 2.4375, DEPTH_SCALE = 2;   // 4096 / 2048
+// faces of one mesh (0x3b9f0: transform, back-face test, clipping), given to add(face, screen points, shades, edge mask)
+function meshFaces(mesh, local, VS, mode, add) {
+  const cs = cameraSpace(multiply(local, VS, mode), mesh.positions, new Float32Array(3 * mesh.count), mode), sp = project(cs, new Float32Array(2 * mesh.count), 256, 128, 255.5, 127.5, mode);
+  const shaded = !mesh.masks;
+  for (const f of shaded ? frontFaces(cs, mesh.faces.flat(), mode) : mesh.faces.keys()) {   // the wire mesh is two-sided
+    const vi = mesh.faces[f], codes = vi.map(v => outcode(cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]));
+    if (codes.reduce((a, b) => a & b)) continue;
+    let pc = vi.map(v => shaded ? [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2], mesh.brightness[v]] : [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]]), mask = shaded ? 0 : mesh.masks[f], ps;
+    if (codes.some(c => c)) {
+      pc = clipPolygon(pc, mask, mode, shaded); if (!pc) continue; mask = pc.mask;
+      ps = [...project(Float32Array.from(pc.flatMap(q => q.slice(0, 3))), new Float32Array(2 * pc.length), 256, 128, 255.5, 127.5, mode)];
+    } else ps = vi.flatMap(v => [sp[2 * v], sp[2 * v + 1]]);
+    add(f, ps, shaded ? pc.map(q => q[3]) : null, mask);
+  }
+}
+const put = (buckets, at, item) => { if (at < 0 || at >= 4096) return; if (!buckets.has(at)) buckets.set(at, []); buckets.get(at).push(item); };
+const inOrder = buckets => [...buckets.keys()].sort((a, b) => a - b).flatMap(k => buckets.get(k));
 // the rings' polygons in drawing order. They are not sorted by distance: the part gives every face its own depth (0x28860), the highest of its
 // points along the rings' axis, and the highest are drawn first: { ring, face, sp: [x0, y0, ...], shade: [...] }
-export function ringDrawList(state, view, mode) {
-  const buckets = new Map(), VS = projection(view, SCALE_X, SCALE_Y, mode);
+export function ringDrawList(state, view, mode, buckets = new Map()) {
+  const VS = projection(view, SCALE_X, SCALE_Y, mode);
   state.rings.forEach((g, ring) => {
     const seg = ringSegment(g, mode), mesh = segmentMesh(seg, mode); if (!mesh.count) return;
     const local = rotationZ(seg.start, mode); local[14] = g.z;   // turned to its start angle and moved along z
-    const cs = cameraSpace(multiply(local, VS, mode), mesh.positions, new Float32Array(3 * mesh.count), mode), sp = project(cs, new Float32Array(2 * mesh.count), 256, 128, 255.5, 127.5, mode);
-    for (const f of frontFaces(cs, mesh.faces.flat(), mode)) {
-      const vi = mesh.faces[f], codes = vi.map(v => outcode(cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]));
-      if (codes.reduce((a, b) => a & b)) continue;
-      let pc = vi.map(v => [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2], mesh.brightness[v]]), ps;
-      if (codes.some(c => c)) {
-        pc = clipPolygon(pc, 0, mode, true); if (!pc) continue;
-        ps = [...project(Float32Array.from(pc.flatMap(q => q.slice(0, 3))), new Float32Array(2 * pc.length), 256, 128, 255.5, 127.5, mode)];
-      } else ps = vi.flatMap(v => [sp[2 * v], sp[2 * v + 1]]);
-      rounding = mode;
-      const at = 4095 - DEPTH_SCALE * Math.trunc(Math.max(...vi.map(v => mesh.positions[3 * v + 2])) + g.z);
-      if (at < 0 || at >= 4096) continue;
-      if (!buckets.has(at)) buckets.set(at, []);
-      buckets.get(at).push({ ring, face: f, sp: ps, shade: pc.map(q => q[3]) });
-    }
+    meshFaces(mesh, local, VS, mode, (face, sp, shade) =>
+      put(buckets, 4095 - DEPTH_SCALE * Math.trunc(Math.max(...mesh.faces[face].map(v => mesh.positions[3 * v + 2])) + g.z), { ring, face, sp, shade }));
   });
-  return [...buckets.keys()].sort((a, b) => a - b).flatMap(k => buckets.get(k));
+  return inOrder(buckets);
+}
+
+// the wire cylinder (0x7421d0, made at load): a full-turn segment, radii 10 and 200, 800 high, without its inner wall. mask: bit c = edge
+// c -> c+1 is drawn by this face; with the threshold of this part every edge is, by the first of the two faces that share it (0x3d3b0)
+const CYLINDER_Z = 60;
+export function wireCylinder() {
+  const mesh = segmentMesh({ inner: 10, outer: 200, height: 800, span: F(TURN), start: 0, closed: true }, 0), P = mesh.positions, first = [], owner = new Map();
+  mesh.faces = mesh.faces.filter((_, i) => i % 4 !== 2);
+  for (let i = 0; i < mesh.count; i++) {   // points closer than 0.001 are the same corner (0x3dbd0)
+    let j = 0; while (j < i && [0, 1, 2].reduce((d, c) => d + (P[3 * i + c] - P[3 * j + c]) ** 2, 0) > 1e-6) j++;
+    first.push(j);
+  }
+  mesh.masks = mesh.faces.map(f => f.reduce((mask, v, c) => {
+    const a = first[v], b = first[f[(c + 1) % 4]], key = Math.min(a, b) * mesh.count + Math.max(a, b);
+    if (owner.has(key)) return mask; owner.set(key, f); return mask | 1 << c;
+  }, 0));
+  return mesh;
+}
+
+// the tube of lines (0x7421c8, made at load at round to nearest): 12 circles of 50 points, radius 10, at 60, 84, ... 300 and 800; a line joins
+// each point to the same point of the next circle
+export function tubePoints() {
+  const P = []; rounding = 0;
+  for (let i = 0; i < 12; i++) for (let j = 0, a = 0; j < 50; j++, a = f32(add(r(a), r(STEP)))) P.push(f32(mul(E.cos(r(a)), r(10))), f32(mul(E.sin(r(a)), r(10))), i < 11 ? 60 + 24 * i : 800);
+  return P;
+}
+// 0x266d0: the lines, sorted like the faces by their place along the axis (mean of the two ends): { line, p, q }
+export function tubeDrawList(points, view, mode, buckets) {
+  const VS = projection(view, SCALE_X, SCALE_Y, mode), cs = cameraSpace(VS, points, new Float32Array(points.length), mode), sp = project(cs, new Float32Array(points.length / 3 * 2), 256, 128, 255.5, 127.5, mode);
+  const point = i => ({ x: sp[2 * i], y: sp[2 * i + 1] });
+  for (let i = 0; i < 550; i++) {
+    put(buckets, 4095 - DEPTH_SCALE * (points[3 * i + 2] + points[3 * (i + 50) + 2]) / 2, { line: i, p: point(i), q: point(i + 50) });
+  }
+}
+
+// a word (0x372c0) at opacity a: background * T1[255 - alpha] / 256 + T2[colour], T1[i] = trunc(i * a + (1 - a) * 255), T2[c] = trunc(c * a); the
+// background's blue is rounded up, green and red down (see blendPicture). Transparent pixels are skipped.
+export function blendWord(surface, W, png, x0, y0, a, mode) {
+  if (a === 1) return blendPicture(surface, W, png, x0, y0, true);
+  rounding = mode;
+  const keep = mul(sub(r(1), r(a)), r(255)), T1 = new Uint8Array(256), T2 = new Uint8Array(256), p = png.pixels;
+  for (let i = 0; i < 256; i++) { T1[i] = E.roundInt(add(mul(r(i), r(a)), keep), 3); T2[i] = E.roundInt(mul(r(i), r(a)), 3); }
+  for (let y = 0; y < png.height; y++) for (let x = 0; x < png.width; x++) {
+    const s = 4 * (y * png.width + x); if (!p[s + 3]) continue;
+    const q = (y0 + y) * W + x0 + x, d = surface[q], k = T1[255 - p[s + 3]];
+    const R = ((d >>> 16 & 255) * k >> 8) + T2[p[s]] & 255, G = ((d >>> 8 & 255) * k >> 8) + T2[p[s + 1]] & 255, B = ((d & 255) * k + 255 >> 8) + T2[p[s + 2]] & 255;
+    surface[q] = R << 16 | G << 8 | B;
+  }
 }
 
 // palettes (load 0x279d0): odd rings orange to yellow, even rings dark grey
@@ -179,5 +233,44 @@ export function drawShaded(surface, pitch, sp, shade, palette, rcBefore) {
       }
       lx = f32(add(r(lx), r(ls))); rx = f32(add(r(rx), r(rs))); b = f32(add(r(b), r(bs)));
     }
+  }
+}
+
+const BACKGROUND = 0x821c48, WORD_X = 42, WORD_STEP = 96, WORD_Y = 58;
+export class RingsScene {
+  static resetsFpu = true;   // setup puts the FPU back to round to nearest: the first frame, its clock included, runs that way
+  // words: spiral1.png .. spiral4.png decoded
+  constructor(words) { this.pictures = words; this.palettes = ringPalettes(); this.cylinder = wireCylinder(); this.tube = tubePoints(); this.state = new RingsState(); this.curves = new Curves64(); }
+  setup(t0) {
+    this.t0 = t0; this.state.setup(t0); this.mode = 0; this.lineTable = lineTable(0.5, 0);
+    this.curves.rounding = 0; this.curves.setup(2);
+    const Q = gradient64(new Uint8Array(768), [0, 0, 0], [255, 255, 255], 0, 256, 0); this.curves.setPalette(Uint32Array.from({ length: 256 }, (_, i) => Q[3 * i] << 16 | Q[3 * i + 1] << 8 | Q[3 * i + 2]));
+  }
+  event(pos, time) { this.state.event(pos, time); }
+  // everything in drawing order: lines of the tube, faces of the cylinder ({ mask }), faces of the rings ({ ring })
+  drawList(t) {
+    const mode = this.mode, buckets = new Map(), view = ringsView(E.toF64(E.sub(r(t), r(this.t0), mode), mode), mode), cyl = this.cylinder;
+    tubeDrawList(this.tube, view, mode, buckets);
+    meshFaces(cyl, translate(0, 0, CYLINDER_Z), projection(view, SCALE_X, SCALE_Y, mode), mode, (face, sp, shade, mask) =>
+      put(buckets, 4095 - DEPTH_SCALE * (Math.max(...cyl.faces[face].map(v => cyl.positions[3 * v + 2])) + CYLINDER_Z), { face, sp, mask }));
+    return ringDrawList(this.state, view, mode, buckets);
+  }
+  // one line of the tube (0x26400): straight, brightness from its length
+  drawTubeLine(surface, { p, q }, mode) {
+    rounding = mode;
+    const d = { x: f32(sub(r(q.x), r(p.x))), y: f32(sub(r(q.y), r(p.y))) }, length = E.sqrt(add(mul(r(d.y), r(d.y)), mul(r(d.x), r(d.x))), mode);
+    const level = this.curves.log[Math.max(0, Math.min(255, E.roundInt(mul(r(f32(length)), r(1.6)), 3)))];
+    this.curves.rounding = mode; this.curves.segment(surface, 512, 256, 512, p, d, level, q, d, level);
+  }
+  render(t, surface) {
+    surface.fill(BACKGROUND); this.state.advance(t);
+    let mode = this.mode;   // the first ring face switches to round up, for good
+    for (const d of this.drawList(t)) {
+      if (d.p) this.drawTubeLine(surface, d, mode);
+      else if (d.shade) { drawShaded(surface, 512, d.sp, d.shade, this.palettes[d.ring & 1], mode); mode = 2; }
+      else for (let i = 0, k = d.sp.length, m = d.mask; m; i += 2, m >>= 1) if (m & 1) drawLineAdditive(surface, 512, 256, 512, d.sp[i], d.sp[i + 1], d.sp[(i + 2) % k], d.sp[(i + 3) % k], this.lineTable, mode);
+    }
+    this.mode = mode;
+    this.pictures.forEach((png, i) => blendWord(surface, 512, png, WORD_X + WORD_STEP * i, WORD_Y, this.state.opacity(i, t), mode));
   }
 }

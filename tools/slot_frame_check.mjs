@@ -19,7 +19,7 @@ for (let k = FIRST; k <= LAST; k++) {
     part.event(+pos, clock64(S.events[pos]));
   }
   if ((k - FIRST) % STEP) continue;
-  const p0 = performance.now(); part.render(clock64(c), surface); ms += performance.now() - p0;
+  const p0 = performance.now(); part.render(k === FIRST && part.constructor.resetsFpu ? c * 100 / 70 : clock64(c), surface); ms += performance.now() - p0;
   if (!part.ownBorder) clearBorder(surface);
   surfaceToBgr(surface, a); o.frame(b); let d = 0, first = -1;
   for (let i = 0; i < a.length; i += 3) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) { d++; if (first < 0) first = i / 3; }

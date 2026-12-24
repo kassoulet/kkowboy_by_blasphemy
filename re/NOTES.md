@@ -546,3 +546,15 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
 - Left: grid object 0x7421c8 (faces drawn by 0x26400, about 550 draws in frame 3796), wire figure (made in 0x279d0, 11 x 50 points),
   drawers 0x45900 (Gouraud) and 0x45030 with line routine 0x49830, wire edge depths (0x28860), camera 0x28585-0x28700, words with 0x372c0
   at opacity < 1 (0x37702, 64-bit model).
+
+## Session 25 (2026-12-24): slot 9 finished, frames 1-4146 exact
+- The "grid" 0x7421c8 is a tube: 12 circles of 50 points (radius 10, z 60..300 by 24, then 800), 550 straight Hermite segments (0x26400 -> 0x361f0)
+  joining each point to the next circle; brightness LOG[trunc(1.6 * length)] at both ends, palette black to white.
+- The "wire figure" 0x7421d0 is a full-turn segment (radii 10 / 200, 800 high, at z 60, flags 0xe = no inner wall), two-sided (no back-face test).
+  Edges 0x3d3b0(-1): each edge once, by the first of its two faces after a weld at 0.001. Drawn by 0x45030 with the additive line 0x49830.
+- Everything in the part is sorted by its place along the axis, not by camera distance: tube lines too (0x266d0 averages the points' LOCAL z).
+  Order inside a depth: tube, cylinder, rings 0-19. With camera depth for the lines instead, the draw order differed from the oracle (586 differences in the comparison run).
+- setup 0x27fb0 (curve tables, line table at 0.5, palette) and everything in frame 3796 before the first ring face run at round to nearest:
+  `Curves64.rounding`; the fixed-point trick rounds to nearest twice there (register, then double). The clock of that frame too (`resetsFpu`).
+- Words spiral1-4.png at (42 + 96 i, 58): opacity 1 -> 0x37588, else 0x37702 with weights trunc(i a + (1 - a) 255) and colours trunc(c a).
+- `Demo.time` = clock given to render; port_test / port_par compare it with the oracle's argument (no rule about which clock in the tools any more).

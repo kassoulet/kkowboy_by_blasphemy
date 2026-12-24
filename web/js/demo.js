@@ -15,6 +15,7 @@ import { ThingieScene } from './scenes/thingie.js';
 import { BlobScene } from './scenes/blob.js';
 import { ClothScene } from './scenes/cloth.js';
 import { SoejlerScene } from './scenes/soejler.js';
+import { RingsScene } from './scenes/rings.js';
 import { introState } from './data/intro_state.js';
 import { clearBorder } from './surface.js';
 
@@ -27,17 +28,19 @@ class SunPart {
 }
 
 export class Demo {
-  static PORTED = 9;   // slots 0-8
+  static PORTED = 10;   // slots 0-9
   // assets: { rast: Uint8Array (RAST.PNG grey), logo: sprite (KKLOGOO.PNG), os: [3 sprites] (OS1-3.PNG), objekkt: OBJEKKT.3DS bytes,
   //   glenzb: GLENZB.PNG decoded, amokk: AMOKK2.3DS bytes, circles: [CIRC0000.PNG .. CIRC0070.PNG] and cldsmap: CLDSMAP2.PNG decoded,
   //   thingie: THINGIE3.3DS bytes, coloursp / clrtext: COLOURSP.PNG / CLRTEXT.PNG, kkbback / kkbtop / kkbbot: KKB*.PNG decoded, abc: the ten ABC800*.PNG, font / topleft / botleft / right: *.PNG decoded,
-  //   soejler: SOEJLER.3DS bytes, tuntex2r / tuntex3r / stefenv / pillds4: *.PNG decoded }
+  //   soejler: SOEJLER.3DS bytes, tuntex2r / tuntex3r / stefenv / pillds4: *.PNG decoded,
+  //   spirals: [SPIRAL1.PNG .. SPIRAL4.PNG] decoded }
   constructor(assets) {
     this.parts = [new SunPart(new SunScene(assets.rast, assets.logo, introState)), new PurpleScene(assets.os), new WarpScene(),
       new GlenzScene(assets.objekkt, assets.glenzb), new AmokkScene(assets.amokk, assets.circles, assets.cldsmap),
       new ThingieScene(assets.thingie, assets.coloursp, assets.clrtext), new BlobScene(assets.kkbback, assets.kkbtop, assets.kkbbot),
       new ClothScene(assets.abc, assets.font, assets.topleft, assets.botleft, assets.right),
-      new SoejlerScene(assets.soejler, assets.tuntex2r, assets.tuntex3r, assets.stefenv, assets.pillds4)];
+      new SoejlerScene(assets.soejler, assets.tuntex2r, assets.tuntex3r, assets.stefenv, assets.pillds4),
+      new RingsScene(assets.spirals)];
     this.surface = new Uint32Array(512 * 256);
     // the golden starts in the middle of slot 0, already set up
     this.slot = 0; this.started = true; this.k = 0; this.delivered = new Set();
@@ -54,12 +57,13 @@ export class Demo {
   startAt(s) { this.slot = s; this.started = false; this.k = Demo.firstFrame(s) - 1; this.cw64 = s > 3; for (const e of [...this.delivered]) if (e.startsWith(s + ':')) this.delivered.delete(e); }
   // render frame k = this.k + 1 into this.surface (with the flip's border blanking); returns the slot that rendered it
   step() {
-    const clk = this.cw64 ? clock64 : clock, k = ++this.k, c = frameCount(k), t = clk(c);
-    let s = this.slot;
+    const clk = this.cw64 ? clock64 : clock, k = ++this.k, c = frameCount(k); let t = clk(c);
+    const s = this.slot;
     if (!this.started) {
       if (SCRIPT[s].startCount > c) throw new Error('frame ' + k + ': slot ' + s + ' not started (the main loop would wait)');
       if (s >= this.parts.length) throw new Error('frame ' + k + ': slot ' + s + ' is not ported yet');
       this.parts[s].setup(clk(SCRIPT[s].startCount)); this.started = true;
+      if (this.parts[s].constructor.resetsFpu) t = c * 100 / 70;   // the clock is read again after setup, at round to nearest
     }
     // an event whose count is exactly this frame's start count reaches the part on the next frame (measured: slot 3's 0xb18 at
     // 4105 and 0xb2a at 4206 show in the part object only after frames 1470 / 1512 start; the 7 other such cases in slots 1-3 draw the
@@ -67,6 +71,7 @@ export class Demo {
     const ev = SCRIPT[s].events;
     for (const pos of Object.keys(ev).map(Number).sort((a, b) => ev[a] - ev[b]))
       if (ev[pos] < c && !this.delivered.has(s + ':' + pos)) { this.delivered.add(s + ':' + pos); this.parts[s].event(pos, clk(ev[pos])); }
+    this.time = t;
     this.parts[s].render(t, this.surface);
     if (s === 3) this.cw64 = true;
     if (!this.parts[s].ownBorder) clearBorder(this.surface);   // slot 4 flips a taller buffer: other border

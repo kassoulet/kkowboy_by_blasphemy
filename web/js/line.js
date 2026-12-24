@@ -1,5 +1,5 @@
-// line.js - the demo's antialiased line (0x49950: clip + set-up, inner loop called through 0x107244) in its subtractive version
-// (0x498c0, table 0x49720). Arithmetic: 64-bit x87 model (fpu64.js) at the rounding mode rc in force when it is called.
+// line.js - the demo's antialiased line (0x49950: clip + set-up, inner loop called through 0x107244) in its subtractive
+// (0x498c0) and additive (0x49830) versions, table 0x49720. Arithmetic: 64-bit x87 model (fpu64.js) at the rounding mode rc in force when it is called.
 import * as E from './fpu64.js';
 const r = x => E.ext(x), TWO32 = 2 ** 32;
 // intensity table 0x49720: entry i = trunc(min(255, i * f32(level))) in R, G and B, masked by 0xfefeff
@@ -9,9 +9,11 @@ export function lineTable(level, rc) {
   return T;
 }
 const subtract = (d, t) => { const v = (d & 0xfefeff) - t | 0, c = v & 0x1010100; return (v & ~(c - (c >>> 7))) >>> 0; };   // saturating at 0
+const addition = (d, t) => { const v = (d & 0xfefeff) + t | 0, c = v & 0x1010100; return (v | (c - (c >>> 7))) >>> 0; };   // saturating at 255
 // line (x1, y1) - (x2, y2) (float32) on a W x H surface (pitch in pixels), clipped to 1..W-2, 1..H-2. Every step of the major axis
-// darkens two pixels: the one at trunc(minor) by T[255 - f] and the next one by T[f], f = the 8 top bits of the 0.32 fraction.
-export function drawLineSubtractive(surface, W, H, pitch, x1, y1, x2, y2, T, rc) {
+// changes two pixels: the one at trunc(minor) by T[255 - f] and the next one by T[f], f = the 8 top bits of the 0.32 fraction.
+export const drawLineSubtractive = (...a) => drawLine(subtract, ...a), drawLineAdditive = (...a) => drawLine(addition, ...a);
+function drawLine(blend, surface, W, H, pitch, x1, y1, x2, y2, T, rc) {
   const f32 = x => E.toF32(x, rc), f64 = x => E.toF64(x, rc), S = (a, b) => E.sub(r(a), r(b), rc);
   const clamp = (v, hi) => { const w = v > 1 ? v : 1; return w >= hi ? hi : w; };
   const side = (v, hi) => (v < 1 ? 1 : 0) | (hi < v ? 2 : 0), XH = W - 2, YH = H - 2;
@@ -44,7 +46,7 @@ export function drawLineSubtractive(surface, W, H, pitch, x1, y1, x2, y2, T, rc)
   if (acc < 0) acc += TWO32;
   for (; n >= 0; n--) {
     const f = Math.floor(acc / 0x1000000);
-    surface[p + side1] = subtract(surface[p + side1], T[f]); surface[p] = subtract(surface[p], T[255 - f]);
+    surface[p + side1] = blend(surface[p + side1], T[f]); surface[p] = blend(surface[p], T[255 - f]);
     p += step; acc += inc; if (acc >= TWO32) { acc -= TWO32; p += side1; }
   }
 }

@@ -17,7 +17,7 @@ let timingBad = 0, goldBad = 0, portMs = 0; const t0 = Date.now();
 for (let k = 1; k <= LAST; k++) {
   o.step();
   const p0 = performance.now(); const slot = demo.step(); portMs += performance.now() - p0;
-  const tPort = (k > 1290 ? clock64 : clock)(frameCount(k));   // CW 0xb3f from slot 3's first face drawer on
+  const tPort = demo.time;
   if (renders[slot] !== o.lastRender.fn || tPort !== o.lastRender.t) { timingBad++; if (timingBad < 5) console.log('timing differs at', k, 'slot', slot, o.lastRender.fn.toString(16), [tPort, o.lastRender.t]); }
   if (k < FIRST) continue;
   surfaceToBgr(demo.surface, frame); o.frame(ref);

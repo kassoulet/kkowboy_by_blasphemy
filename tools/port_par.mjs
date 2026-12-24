@@ -4,7 +4,7 @@
 // oracle with the golden. `port_test.mjs 1 LAST` is the same check as one uninterrupted chain (slower).
 import { fork } from 'child_process';
 import { Demo } from '../web/js/demo.js';
-import { SCRIPT, frameCount, clock, clock64 } from '../web/js/timeline.js';
+import { SCRIPT, frameCount } from '../web/js/timeline.js';
 const RENDERS = [0x312d0, 0x2e120, 0x29bb0, 0x2f540, 0x2cd20, 0x2ec90, 0x2bc50, 0x211e0, 0x1eb10, 0x28530, 0x2d960, 0x222e0, 0x1e050];
 if (process.argv[2] === '--segment') {
   const [slot0, a, b] = process.argv.slice(3).map(Number), { createOracle, openGolden } = await import('../re/oracle/oracle.mjs');
@@ -15,7 +15,7 @@ if (process.argv[2] === '--segment') {
   for (let k = a; k <= b; k++) {
     o.step(); const t0 = performance.now(), slot = demo.step(), p = per[slot] ||= { a: k, ok: 0, n: 0, ms: 0 }; p.ms += performance.now() - t0; p.b = k; p.n++;
     if (Buffer.compare(surfaceToBgr(demo.surface, x), o.frame(y)) === 0) p.ok++; else bad.push(k);
-    if (o.lastRender.fn !== RENDERS[slot] || o.lastRender.t !== (k > 1290 ? clock64 : clock)(frameCount(k))) timing++;
+    if (o.lastRender.fn !== RENDERS[slot] || o.lastRender.t !== demo.time) timing++;
     if (k >= 3 && Buffer.compare(y, gold.frame(k)) !== 0) goldBad++;
   }
   process.send({ per, bad, timing, goldBad }, () => process.exit(0));

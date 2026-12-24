@@ -41,15 +41,14 @@ port is rendered chained from golden frame 1, state carried across parts). Scene
 | 6 | 2154-2543 | four rippled metaballs drawn as stacks of glowing contour curves over kkbback.png (`scenes/blob.js`, `curve64.js`) | **exact 390/390** |
 | 7 | 2544-3337 | names of demo groups scrolling over a rippling cloth, ten-picture background loop (`scenes/cloth.js`) | **exact 794/794** |
 | 8 | 3338-3795 | pillars, mirrors and two rings of soejler.3ds, file-animated camera, mip-mapped perspective textures (`scenes/soejler.js`, `three/tracks.js`) | **exact 458/458** |
-| 9 | 3796-4146 | twenty turning ring segments, wire figure, four words (`scenes/rings.js`) | **rings only, no whole frame yet**: state, random numbers, meshes, camera, sort order and the rings' shaded polygons exact on 351/351 frames, each draw compared on its own; the grid and wire figure, the lines and the words are not ported |
+| 9 | 3796-4146 | twenty turning ring segments inside a tube of glowing lines, wire cylinder, four words (`scenes/rings.js`) | **exact 351/351** |
 | 10-12 | 4147-5818 | | not ported |
 
-Check: `sh tools/capped.sh node tools/port_par.mjs` (48 s; `capped.sh` limits the memory): every frame 1-3795 equals the oracle's 512x256
-frame, the oracle equals the golden on frames 3-3795, and which part renders and the clock it gets equal the oracle's render call on all
-3795 frames. It cuts the run at slot starts: slots 0-2 run chained from frame 1, slots 3 to 8 each start on a surface filled with
+Check: `sh tools/capped.sh node tools/port_par.mjs` (56 s; `capped.sh` limits the memory): every frame 1-4146 equals the oracle's 512x256
+frame, the oracle equals the golden on frames 3-4146, and which part renders and the clock it gets equal the oracle's render call on all
+4146 frames. It cuts the run at slot starts: slots 0-2 run chained from frame 1, slots 3 to 9 each start on a surface filled with
 noise, which shows they carry nothing over. The uninterrupted chain in one process,
-`tools/port_test.mjs 1 3795` (113 s), gives the same: 0 differing. Port speed in node in that run: 11.6 ms/frame on average (another
-check was running for part of it); slot 4 is the slowest.
+`tools/port_test.mjs 1 4146` (103 s), gives the same: 0 differing. Port speed in node in that run: 9.7 ms/frame on average; slot 4 is the slowest.
 Unit checks against the oracle's memory: slot 2 `node tools/warp_check.mjs`; slot 3 `node tools/load3ds_check.mjs` (3DS reader, mesh
 bake, face planes, weld/adjacency, normals: 0 differing), `node tools/glenz_check.mjs 1290 1585` (breathing, normals, keyframer local
 matrix, camera/view/projection, camera-space vertices, screen coordinates, back-face face list, shading rotation, face colours from the
@@ -66,8 +65,8 @@ slot 7 `node tools/cloth_check.mjs FIRST LAST` (scroll, push, angle, grid height
 differing on all 794 frames); slot 8 `node tools/tracks_check.mjs FIRST LAST` (camera position, target, roll, view matrix, the twelve
 objects' local matrices: 0 differing on all 458 frames) and `node tools/soejler_check.mjs FIRST LAST` (its 464,185 draws: order, screen
 points, texture coordinates, perspective terms, 0 differing); slot 9 `node tools/rings_check.mjs` (its state and its 1,014,680 mesh vertices on all 351 frames, 0 differing) and
-`node tools/rings_draw_check.mjs LAST FROM` (the rings' 135,339 draws: order, points, shades, and the pixels each one writes, 0 differing; the opacity of
-the words is not compared).
+`node tools/rings_draw_check.mjs LAST FROM` (the rings' 135,339 draws: order, points, shades, and the pixels each one writes, 0 differing) and
+`node tools/rings_all_check.mjs FRAME...` (every draw of a frame in order, tube lines, cylinder and rings, each compared pixel by pixel; run on every third frame, 0 differing).
 
 Slot 3's x87 state is part of the port: the load-time precalc runs at CW 0x37f (double precision, `fpu53.js`), frame 1290 starts at the
 captured CW 0 (24-bit), and from its first face drawer on (fldcw 0xb3f) the demo runs at 64-bit precision rounding up, except inside
