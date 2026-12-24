@@ -139,9 +139,9 @@ three channels in one 64-bit <em>double</em>.</p>
 <p>What is verified and what is not: the instruction listings, table
 contents and constants are checked against the binary. Statements about
 which scene uses a routine come from call sites found in the disassembly
-and the recompiled call graph (<code>re/rc/js/kk.gen.mjs</code>). Where
-a purpose is <em>inferred</em> (from the picture, not from code), it
-says so.</p>
+and the call graph of an offline static recompile (<code>re/rc/</code>).
+Where a purpose is <em>inferred</em> (from the picture, not from code),
+it says so.</p>
 <hr />
 <h2
 id="1-three-colour-channels-in-one-double-the-true-colour-radial-blur-0x31898-weights-0x316f0">1.
@@ -441,9 +441,10 @@ shift, here in integers. The driver 0x30a90 calls 0x30970 for the four
 quadrants around the blur centre (passed from 0x31264), with +-1 steps;
 since source and destination are the same buffer, a ray can grow within
 a single pass (inferred from the in-place addressing; the read/write
-order was not traced). This loop was the recompile's hot spot; the port
-replaces it with an equivalent native JS loop
-(<code>re/rc/patches.txt</code>), bit-identical on all frames.</p>
+order was not traced). In the port it is <code>zoomBlur</code> in
+<code>web/js/scenes/sun.js</code>; the tunnel of the credits part has a
+truecolor relative (<code>smear</code> in
+<code>web/js/scenes/tunnel.js</code>).</p>
 <h2
 id="7-the-halftone-logo-float-compares-done-as-integer-compares-0x310780x311b4">7.
 The halftone logo: float compares done as integer compares
@@ -483,9 +484,8 @@ section 6 blurs the result; then the buffer is expanded through a
 31291: pop  ebp
 31292: 66 61          popaw</code></pre>
 <p>Two small slips in this inline asm (harmless, and reproduced by the
-port because the recompile runs the same instructions):
-<code>pushaw/popaw</code> save only the low 16 bits of the registers,
-and the <code>dec ecx / jne</code> loop runs over indices
+port): <code>pushaw/popaw</code> save only the low 16 bits of the
+registers, and the <code>dec ecx / jne</code> loop runs over indices
 <code>0x20000 .. 1</code>, so it converts one byte past the buffer into
 one pixel past the 512x256 surface and never writes pixel 0.</p>
 <h2 id="8-marching-squares-with-a-sign-extending-dword-load-0x2a780">8.
@@ -558,8 +558,8 @@ bucket heads are clean for the next frame without a separate clear. The
 <code>fistp</code> takes whatever rounding mode is live: with RC = up
 (scene 2 on) every fractional key goes to the next bucket up (nearer the
 viewer, drawn later) instead of the nearest one, which can swap faces
-that are close in depth. Another reason the recompile has to model the
-control word exactly.</p>
+that are close in depth. Another reason a port has to follow the control
+word exactly.</p>
 <p>The scenes themselves come from 3D Studio files: 0x42580 fills a
 table of <code>{chunk id, parent, handler}</code> records (0x4d4d main,
 0x3d3d editor, 0x4100 mesh, 0x4110 vertices, 0x4120 faces, 0x4140
@@ -629,8 +629,8 @@ in extended precision is <code>2 + 1.1e-17</code>, and under RC = up
 general path computes <code>0.5^(2+1.1e-17)</code> = 0.25. A port that
 sees <code>2.0</code> takes the integer path, and if its
 <code>fistp</code> then rounds the exact value up as well, gets
-<code>0.5^3</code>: the 23 frames 3822-4120 of the recompile were wrong
-in the "kk" box until <code>frndint</code> rounded the exact
+<code>0.5^3</code>: 23 frames in 3822-4120 of the offline recompile were
+wrong in the "kk" box until <code>frndint</code> rounded the exact
 double-double value (README).</p>
 <h2 id="13-__chp-and-the-control-word-0x50ae2">13. <code>__CHP</code>
 and the control word (0x50ae2)</h2>
@@ -652,29 +652,32 @@ rounds through the FPU (section 1's <code>fstp qword</code>, section
 <code>fstp dword</code> of a vertex) inherits that.</p>
 <hr />
 <h2 id="what-made-the-port-hard">What made the port hard</h2>
-<p>The port is a static recompilation of the whole image to JavaScript
-(<code>re/rc/x86js.py</code>), compared byte for byte with frames
-captured from the original under Unicorn (README). Two things took most
-of the time, both in the x87:</p>
+<p>The port (<code>web/js/</code>) is readable JavaScript, one module
+per part, and gives the same pixels as frames captured from the original
+under Unicorn (README). It was checked against an offline static
+recompile of the whole program (<code>re/rc/x86js.py</code>), which had
+to be made exact first. Two things took most of the time there, both in
+the x87, and the port follows the same rules
+(<code>web/js/fpu24.js</code>, <code>fpu64.js</code>):</p>
 <ul>
 <li><strong>Extended precision with directed rounding.</strong> With CW
 0xb3f every add/mul/div/sqrt rounds to a 64-bit mantissa
-<em>upwards</em>. JavaScript has only round-to-nearest doubles, so
-<code>re/rc/js/x86rt.mjs</code> keeps each x87 register as a
-double-double (hi + lo) and rounds every result to the 64-bit grid by
-RC; float32 stores, <code>fist</code>/<code>fistp</code> and
-<code>frndint</code> round the exact pair. Each wrong guess showed up as
-a handful of bytes in some frame hundreds of frames later: a float32
-slope in the line clipper (frame 1938, the Wu line of section 2), the
-extended-vs-double compare of section 11 (which entry runs in which
-frame), the <code>pow</code> test of section 12 (frames 3822-4120), an
-<code>fsqrt</code> in a matrix inverse (0x44180, frame 1587), a negative
-value in a <code>frndint</code> blit position (frame 1933).
+<em>upwards</em>. JavaScript has only round-to-nearest doubles, so each
+x87 register is kept as a double-double (hi + lo), and the code rounds
+every result to the 64-bit grid by RC; float32 stores,
+<code>fist</code>/<code>fistp</code> and <code>frndint</code> round the
+exact pair. Each wrong guess showed up as a handful of bytes in some
+frame hundreds of frames later: a float32 slope in the line clipper
+(frame 1938, the Wu line of section 2), the extended-vs-double compare
+of section 11 (which entry runs in which frame), the <code>pow</code>
+test of section 12 (frames 3822-4120), an <code>fsqrt</code> in a matrix
+inverse (0x44180, frame 1587), a negative value in a
+<code>frndint</code> blit position (frame 1933).
 <code>re/NOTES.md</code> Sessions 9-14 log each one.</li>
 <li><strong>The golden is an emulator, not a PC.</strong> Unicorn (QEMU)
 computes <code>fsin/fcos/fpatan/f2xm1/fyl2x</code> with the host's glibc
-on doubles, so the recompile uses a double-double libm that agrees with
-glibc on every input the demo hits. Interrupt timing in the golden is
+on doubles, so the port uses a double-double libm that agrees with glibc
+on every input the demo hits. Interrupt timing in the golden is
 "flip-locked" (the ticks of a frame are delivered at the frame-wait
 loop), not what a real 1997 PC would interleave mid-frame; frames 1 and
 2 of the golden read uninitialised stack and are believed wrong in the

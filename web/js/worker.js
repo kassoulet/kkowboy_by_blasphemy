@@ -1,0 +1,30 @@
+// worker.js - runs the readable port (demo.js) in real time for the player (../main.js). The player says which frames it can use now
+// ({ from, to }: the frame its clock is at and at most three after it); each one is computed when it is asked
+// for and sent once. No picture is precomputed or read from a file. A frame that would come too late is not drawn: the demo's state is
+// taken past it (Demo.step(false)), so the pictures after it stay exact.
+// Seek ({ jump: n }): Demo.aim goes to the start of the part the frame is in, or carries on from where it is, and the frames in between are followed
+// without drawing. The work is cut in slices so that a newer request replaces one that is still running.
+import { Demo } from './demo.js';
+import { loadAssets } from './assets.js';
+const inflate = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+const [me, workers] = new URLSearchParams(self.location.search).get('of').split('/').map(Number);   // `of=0/2`: worker 0 of 2, they share the frames (Demo.owner)
+const demo = new Demo(await loadAssets(new Uint8Array(await (await fetch('../assets/kkowboy.dat')).arrayBuffer()), inflate));
+const pause = (() => { const c = new MessageChannel(); let go; c.port1.onmessage = () => go(); return () => new Promise(r => { go = r; c.port2.postMessage(0); }); })();   // lets waiting messages in
+let want = null, wake = null, jump = -1, sent = 0;
+const next = () => { if (!want) return 0; for (let k = want.jump === jump ? Math.max(sent + 1, want.from) : want.from; k <= want.to; k++) if (Demo.owner(k, workers) === me) return k; return 0; };
+onmessage = e => { want = e.data; if (wake) { wake(); wake = null; } };
+postMessage({ ready: true });
+for (;;) {
+  const k = next(); if (!k) { await new Promise(r => { wake = r; }); continue; }
+  if (want.jump !== jump) { jump = want.jump; sent = 0; }
+  const from = demo.aim(k); let slice = performance.now(), ms = 0, dropped = false;
+  while (demo.k < k) {
+    const t = performance.now(); demo.step(demo.k + 1 >= from); ms = performance.now() - t;
+    if (performance.now() - slice > 12) { await pause(); slice = performance.now(); if (want.jump !== jump) { dropped = true; break; } }
+  }
+  if (dropped) continue;
+  sent = k;
+  const S = demo.surface, out = new Uint32Array(S.length); for (let i = 0; i < S.length; i++) { const v = S[i]; out[i] = 0xff000000 | (v & 255) << 16 | v & 0xff00 | v >>> 16 & 255; }   // to R, G, B, A bytes
+  postMessage({ k, jump, ms, pixels: out.buffer }, [out.buffer]);
+  await pause();
+}

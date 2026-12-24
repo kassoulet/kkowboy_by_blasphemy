@@ -3,7 +3,7 @@
 // rounded once, by the rounding control, to a 64-bit mantissa and kept in the register; stores to float32/float64 and integer
 // conversions round that exact register value by the rounding control.
 // A register value is modelled as a pair {h, l}: h the nearest double, l the (small) rest, h + l exact on the 64-bit grid
-// (double-double; the technique of the recompile oracle's runtime, re/rc/js/x86rt.mjs, which matches the Unicorn golden).
+// (double-double; the same technique as the runtime of the offline oracle in re/, which matches the Unicorn golden).
 // fsin/fcos/fpatan work on h only (Unicorn calls the host libm on doubles), as libm.js does.
 // Rounding modes: 0 nearest even, 1 down, 2 up, 3 toward zero.
 import { sin as ddSin, cos as ddCos, atan2 as ddAtan2, log as ddLog, pow2 as ddPow2 } from './libm.js';

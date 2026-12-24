@@ -1,12 +1,14 @@
 # kkowboy (Blasphemy & Purple) - reverse engineering + bit-exact web port
 
-> **Work in progress:** the web player still runs a *mechanical translation* of the original machine code (static recompile, one JS line per x86 instruction), which is not a real port. A readable JavaScript port, effect by effect, now covers all 13 parts and will replace it once it runs in the player; the recompile stays in `re/` only as a reference to diff the port against.
+Player: https://kassoulet.github.io/kkowboy_by_blasphemy/ - a readable JavaScript port of all 13 parts (`web/js/`), computed live, checked frame by frame against the
+emulated original (below). A static recompile of the program is kept offline (`re/`) as the reference; the site does not ship it.
 
-DOS demo `KKOWBOY.EXE` (PMODE/W, Watcom C++, x87, MIDAS XM player, 512x256 frames). The 512x256 window sits in a 640x480x24 VBE mode (mode 0x112, pitch 1920, window at x 64, y 112), displayed here with **square pixels (2:1, 512x256)**, an explicit exception to the 4:3 default for DOS demos. The LFB is B,G,R in memory (red mask at bit 16), so the player swaps channels when drawing. The originals (EXE, DAT, XM, ...) are untracked and untouched.
+DOS demo `KKOWBOY.EXE` (PMODE/W, Watcom C++, x87, MIDAS XM player, 512x256 frames). The 512x256 window sits in a 640x480x24 VBE mode (mode 0x112, pitch 1920, window at x 64, y 112), displayed here with **square pixels (2:1, 512x256)**, an explicit exception to the 4:3 default for DOS demos. The LFB is B,G,R in memory (red mask at bit 16), so the port swaps channels when it writes golden-format frames. The originals (EXE, DAT, XM, ...) are untracked and untouched; the player loads copies of the
+data file and the module (`web/assets/kkowboy.dat`, `kkowboy.xm`).
 
-Approach so far: the unpacked image is statically recompiled to JS (`re/rc/x86js.py` -> `re/rc/js/kk.gen.mjs`, git-ignored, regenerate with `re/rc/gen.sh`) on a flat-memory x87 runtime (`re/rc/js/x86rt.mjs`, `libm.mjs`). The result is compared with "golden" frames captured from the original under Unicorn (`re/golden/run2`, git-ignored). Long-form log: `re/NOTES.md`.
+The offline reference: the unpacked image is statically recompiled to JS (`re/rc/x86js.py` -> `re/rc/js/kk.gen.mjs`, git-ignored, regenerate with `re/rc/gen.sh`) on a flat-memory x87 runtime (`re/rc/js/x86rt.mjs`, `libm.mjs`). The result is compared with "golden" frames captured from the original under Unicorn (`re/golden/run2`, git-ignored). Long-form log: `re/NOTES.md`.
 
-## What is bit-exact (512x256 LFB window vs the Unicorn golden `re/golden/run4`, `node re/rc/chk.mjs web/recompile re/golden/run4 0 5830`)
+## The reference (recompile) against the original (512x256 LFB window vs the Unicorn golden `re/golden/run4`, `node re/rc/chk.mjs re/oracle/recompile re/golden/run4 0 5830`)
 
 The golden is **flip-locked, not real timing**: the 70 Hz MIDAS ISR ticks of a frame (table `re/rc/ticks.json`, taken from the first emulator run) are delivered once, at the first reach of the frame-wait loop 0x1d450, in both the emulator and the recompile. So the recompile reproduces the golden without instruction counting, but the golden is *not* what a real PC would show mid-render. `run4` = frames 0-5000 of `run3` (`re/gold3.py`) + frames 5001-5818 captured by `re/regprobe.py` from a frame-5000 emulator checkpoint with the same ISR-borrow rule as `core.mjs` (see Known limits); the overlap 5001-5551 is identical to `run3`.
 
@@ -15,12 +17,12 @@ The golden is **flip-locked, not real timing**: the 70 Hz MIDAS ISR ticks of a f
 | 3 .. 5818 | **exact** (0 differing bytes), i.e. every frame to the end of the demo (then the exit path) |
 | 1, 2 | differ (~100 k bytes): emulator artefact (uninitialised stack read) |
 
-So the whole demo is reproduced exactly except its first two frames, which are believed to be wrong in the *golden* (not verified on real hardware).
+So the recompile reproduces the whole demo exactly except its first two frames, which are believed to be wrong in the *golden* (not verified on real hardware).
 
 - **x87 model (what it took)**: from frame 1290 the guest runs the x87 with CW 0xb3f (64-bit mantissa, round up) and 0x1f3f around frndint. `x86rt.mjs` models each register as a double-double (hi+lo) rounded to the 64-bit grid by RC for add/mul/div/sqrt. Stores to float32, `fist`/`fistp` and `frndint` round the exact pair hi+lo by RC (Session 14): rounding a double "nudged toward lo" instead was wrong whenever the nudge landed on a rounding point (frame 1938: a float32 slope in the antialiased line clipper; frames 3822-4120: Watcom `pow`'s integer-exponent test, `frndint` of 2+1.1e-17 under round-up).
 - The ISR time ring (`counter*100/70`) and the `fcomp` of extended ST0 against a stored double in `f_1d670` decide which script entries run in a frame; they need the extended, directed-rounded value (Session 12).
 
-## Readable port (all 13 parts done, not in the player yet)
+## The port: what is exact, what is not
 
 `web/js/` holds the readable JavaScript port, one module per scene, written from the disassembly and diffed frame by frame against the
 recompile used offline as an oracle (`re/oracle/oracle.mjs`, never loaded by the player). Shared pieces: `dat.js` (KKOWBOY.DAT reader),
@@ -52,7 +54,7 @@ frame, the oracle equals the golden on frames 3-5818, and which part renders and
 noise, which shows they carry nothing over; slot 11 runs behind slot 10, whose last picture, 69 rows lower,
 shows in its first four frames (4840-4843): the two parts' surfaces overlap in memory. The uninterrupted chain in one process,
 `tools/port_test.mjs 1 5818` (368 s on the same busy machine), gives the same: 0 differing. Port speed in node in that run: 22.5 ms/frame on average, with other jobs running (9.5 ms
-over frames 1-4839 on a quieter machine). Slot 11 is the slowest: 35-45 ms/frame run alone, so it is at or over the 40 ms budget and still has to be made faster.
+over frames 1-4839 on a quieter machine). For the time each part has, see Player.
 Unit checks against the oracle's memory: slot 2 `node tools/warp_check.mjs`; slot 3 `node tools/load3ds_check.mjs` (3DS reader, mesh
 bake, face planes, weld/adjacency, normals: 0 differing), `node tools/glenz_check.mjs 1290 1585` (breathing, normals, keyframer local
 matrix, camera/view/projection, camera-space vertices, screen coordinates, back-face face list, shading rotation, face colours from the
@@ -83,18 +85,42 @@ What is not exact / not checked: the recorded tick schedule gives frame 5552 no 
 slot 12's second pass (brightness times a value that stays 0) is left out because it draws nothing; frames 1-2 match the oracle but not the golden (known golden artefact, above); the slot-0 state at golden
 frame 0 (the capture starts mid-scene: radius scale + 9216 point radii) is data from the snapshot (`web/js/data/intro_state.js`); the
 script's tick counts (part starts, music cues) are measured on the oracle, not yet derived from the XM; the three start offsets of
-slot 5's text columns come from a generator the demo seeds with the clock at load, so they are the captured run's values; the port is not in the player yet
-and has not run in a browser; slot 3's frustum clipper (0x3c3e3) is checked only through the final pixels.
+slot 5's text columns come from a generator the demo seeds with the clock at load, so they are the captured run's values, and so are slot 9's ring angles (its random seed); slot 3's frustum clipper (0x3c3e3) is checked only through the final pixels.
 Scenes 0-2 run with the x87 control word the emulator left (0 = 24-bit precision), which degrades the
 magic-number tricks: the logo blender's background terms (slot 0), and the curve plotter's fixed-point conversion, which sends every
 splat of the curves of slots 1 and 2 to the top-left 2x2 pixels, and the slot 2 warp's bilinear blend keeps only the green channel (only pixel (1,1) survives the flip's border). The port reproduces the
 golden, so it shows these artefacts too (a real PC would show the curve and blend the logo edges differently; not checked on hardware).
 
 ## Player (`web/`)
-`cd web && python3 -m http.server`; frames from the recompile in a worker (`web/recompile/`), music via libopenmpt on `KKOWBOY.XM` (chiptune3), square pixels (2:1), **pause and seek**. Seek restores the nearest checkpoint (every 100 frames: guest pages that differ from the snapshot + x87/JS state, 65 MB in `web/recompile/ck/`) and steps forward, so frames are always the exact result of the 25 fps schedule from the start. Music position and frames are tied by the tick table (time = ticks/70 + 1.6 s, approximate). Generated by `re/rc/mkck.mjs` + `re/rc/mkweb.sh`. Tested headless (play, pause, seek to 5/60/120 s). Speed (node, warm JIT, Session 15 of `re/NOTES.md`): 12-35 ms/frame for most of the demo, i.e. real time (40 ms) except frames ~2100 (~45), 4800-5100 (60-100, the extended-precision x87 lighting/texture scene) and 5200-5400 (47-58); a full exact run is ~28 ms/frame on average. The player computes ahead and shows "computing..." while it catches up.
+`cd web && python3 -m http.server`. `main.js` = music, clock, controls; `js/worker.js` = the port; no picture is precomputed or stored. Square pixels (2:1), pause, seek.
+
+- **Clock**: libopenmpt's position in `KKOWBOY.XM` (chiptune3). Tick count / 70 minus 0.0876 s = music time: on the 885 cues of the 13 parts the difference to libopenmpt's
+  row times is 0.082-0.093 s, i.e. one tick. Frame k is shown when its last tick is reached. The capture starts at 1.6 s, so frame 1 stands before that. Not
+  derived: the tick counts per frame are the recorded schedule of the emulated run (`web/js/data/ticks.js`), 1 to 5 ticks per frame, not a fixed rate.
+- **Live drawing**: two workers take turns, at most 4 frames ahead of the clock (slot 11 is drawn by one of them, since its picture feeds the next). A frame that would come too late is not
+  drawn, only its state is followed, so what is on the screen is always an exact frame.
+- **Seek**: `Demo.aim(k)` goes to the start of the part and follows its state without drawing (`follow` in slots 0, 3, 5, 7, 9, 10, 11; the other parts are functions of time and cues). No
+  snapshots of the original are used. Slot 8 shows pixels of the previous frame in 12 frames (gaps between polygons), so that one is drawn too; slot 11 needs up to 56 frames drawn
+  before the target. These numbers are measured on this schedule, not derived.
+  `node tools/seektest.mjs`: 746/746 jumps equal to the chained run (8 frames round every part's start, middle and end, every frame of slot 11, 150 random ones, abandoned
+  jumps, short skips), and 5818/5818 frames of a run where the surface is filled with noise before every frame that is said not to need the one before it.
+- **Speed** (`node tools/perf.mjs`, load average 0.8 at the start; the budget is the schedule's mean time per frame):
+
+  | slot | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | ms/frame, one thread | 3.5 | 6.8 | 11.7 | 11.1 | 21.9 | 17.5 | 7.3 | 3.1 | 17.1 | 12.0 | 8.5 | 31.4 | 9.4 |
+  | budget | 57.8 | 25.4 | 44.1 | 34.6 | 29.6 | 30.2 | 40.5 | 31.7 | 22.4 | 29.1 | 22.2 | 66.4 | 23.5 |
+
+- **Browser test** (`node tools/fftest.mjs`, headless snap Firefox): all checks passed on 2026-12-24, load average 1.7. No console error; 60/60 loads followed by Play start (separate run); in seven stretches of
+  4.5-8 s, one or more in slots 0, 4, 8, 10, 11 and 12, every frame that was current at a display refresh (61/s) was shown at that refresh, 1535 of 1535. The schedule has frames one 14 ms tick
+  apart, so a 60 Hz display cannot show all of them. In an earlier run with a load average of 2.4 it was 305 of 315 in slot 8. Pause holds clock and frame; 29/29 seeks show the right frame with 0 differing canvas
+  bytes against the chained run in node, 24 of them backwards, longest 1.0 s; end of the music and playing again work.
+- **Firefox**: the page froze for good in 3 test runs while the clock read `AudioContext.outputLatency`; without it 60/60 loads play. So in Firefox the picture is early by
+  the sound output's delay (not measured); other browsers still use the value.
+- Not checked: Chrome and Safari, phones, and the sound, which nobody has listened to (libopenmpt is not the original MIDAS player).
 
 ## Known limits
 - libm (sin/cos/atan2/pow2/log) are double-double, correctly rounded in practice; Unicorn uses the host glibc for these x87 ops and still differs from them on rare inputs, which none of the frames hit.
 - The bilinear blend loop at 0x3098c is replaced by a native JS loop (`re/rc/patches.txt`, ~2.5x faster, bit-identical on all frames).
-- Frame 5552 on: the tick table says 0 ticks for 5552, the wait loop would never end; `core.mjs` borrows one ISR after 1000 spins and takes it from the next frame (and, with ~1 tick per frame after that, keeps doing so to the end). The golden frames 5552-5818 were captured with the same rule, so they check the recompile, not this rule.
+- Frame 5552 on: the tick table says 0 ticks for 5552, the wait loop would never end; `core.mjs` borrows one ISR after 1000 spins and takes it from the next frame (and, with ~1 tick per frame after that, keeps doing so to the end). The golden frames 5552-5818 were captured with the same rule, so they check the recompile, not this rule. The port counts one tick for that frame (`timeline.js`).
 - `re/rc/run.mjs` has no borrow rule and hangs at 5552; use `chk.mjs` for the full demo.

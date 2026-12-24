@@ -100,6 +100,8 @@ export class ThingieScene {
     });
     return buckets.flat();
   }
+  // what a frame leaves for the next ones, without drawing (seeking): the orientation a cue restarts from
+  follow(t) { this.view = this.camera(t, E.toF64(E.sub(r(t), r(this.t0), UP), UP)); }
   render(t, surface) {
     const tl = E.toF64(E.sub(r(t), r(this.t0), UP), UP), { width: w, height: h, pixels } = this.text, [wire, solid] = this.meshes;
     this.indices.set(this.picture.pixels);

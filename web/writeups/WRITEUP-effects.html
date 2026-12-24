@@ -666,10 +666,11 @@ MIDAS's "No Sound" device, and every 512x256 frame was captured at the
 flip ("golden" frames). The part table above was read from the post-init
 memory snapshot (<code>ds:0x10bd3c</code>), the asset names from the
 load functions' string references, and the per-part details from the
-disassembly. The port itself is not a re-implementation of these effects
-but a static recompilation of the whole program to JavaScript, compared
-byte for byte with the golden frames (all frames from 3 to 5818
-identical); see the README and the last section of the asm write-up for
-what that took.</p>
+disassembly. The port re-implements every part as readable JavaScript
+(<code>web/js/scenes/</code>, one module per part), compared byte for
+byte with the golden frames (all frames from 3 to 5818 identical), with
+an offline static recompile of the program as the reference for the
+values in between; see the README and the last section of the asm
+write-up.</p>
 </body>
 </html>

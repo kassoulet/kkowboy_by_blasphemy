@@ -3,9 +3,9 @@ import fs from 'fs'; import zlib from 'zlib';
 import * as R from './js/x86rt.mjs';
 import * as G from './js/kk.gen.mjs';
 import { createCore } from './core.mjs';
-const [,, DIR, GOLD, K00, NF0] = process.argv, K0 = +K00, NF = +NF0, SNAP = process.env.SNAP || process.env.HOME + '/tmp/claude/kk/s/k0';
+const [,, DIR, GOLD, K00, NF0] = process.argv, K0 = +K00, NF = +NF0, SNAP = process.env.SNAP;   // default: the snapshot stored in DIR
 const TK = JSON.parse(fs.readFileSync(new URL('./ticks.json', import.meta.url)));
-const core = createCore(R, G, TK.tick); core.loadBase(JSON.parse(fs.readFileSync(SNAP + '.json')), fs.readFileSync(SNAP + '.bin'));
+const core = createCore(R, G, TK.tick); core.loadBase(JSON.parse(fs.readFileSync(SNAP ? SNAP + '.json' : DIR + '/snap.json')), SNAP ? fs.readFileSync(SNAP + '.bin') : zlib.inflateRawSync(fs.readFileSync(DIR + '/snap.bin.z')));
 const CH = JSON.parse(fs.readFileSync(DIR + '/chains.json'));
 const gfd = fs.openSync(GOLD + '/frames.zl', 'r'), goff = []; { let o = 0; const h = Buffer.alloc(4), sz = fs.fstatSync(gfd).size; while (o + 4 <= sz) { fs.readSync(gfd, h, 0, 4, o); goff.push(o + 4); o += 4 + h.readUInt32LE(0); } }
 const gold = k => { const h = Buffer.alloc(4); fs.readSync(gfd, h, 0, 4, goff[k] - 4); const z = Buffer.alloc(h.readUInt32LE(0)); fs.readSync(gfd, z, 0, z.length, goff[k]); return zlib.inflateSync(z); };

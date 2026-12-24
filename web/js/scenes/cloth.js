@@ -85,16 +85,22 @@ export class ClothScene {
       u0 += du0; v0 += dv0; s0 += ds0; u1 += du1; v1 += dv1; s1 += ds1;
     }
   }
+  // what a frame leaves for the next one, without drawing (seeking)
+  follow(t) { this.render(t, null); }
   render(t, surface) {
     const dt = E.toF64(sub(r(t), r(this.t0)), UP), scroll = trunc(add(mul(r(dt), r(9)), r(this.extra)));
     if (scroll < 10) this.angle = Math.fround(3.1415);
     if (this.near < 16000) this.near += 300;
     if (this.hit) this.near = 10000;
-    this.project(scroll); this.ripple(scroll);
-    surface.set(this.backgrounds[this.background]); this.background = (this.background + 1) % 10;
+    if (surface) this.project(scroll);
+    this.ripple(scroll);
+    if (surface) surface.set(this.backgrounds[this.background]);
+    this.background = (this.background + 1) % 10;
     this.write(scroll);
-    for (let j = 0; j < 31; j++) for (let i = 1; i < 60; i++) this.drawBlock(surface, j * COLS + i, j * 8 * 512 + i * 8);
-    for (const [png, x, y] of this.captions) blendPicture(surface, 512, png, x, y);
+    if (surface) {
+      for (let j = 0; j < 31; j++) for (let i = 1; i < 60; i++) this.drawBlock(surface, j * COLS + i, j * 8 * 512 + i * 8);
+      for (const [png, x, y] of this.captions) blendPicture(surface, 512, png, x, y);
+    }
     this.angle = f32(add(PI, mul(E.sin(mul(mul(mul(r(scroll), PI), r(0.0016666666666666666)), r(0.16666666666666666))), r(0.5))));
     this.hit = false; this.extra += this.push; if (this.push > 0) this.push--;
   }

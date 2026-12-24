@@ -246,6 +246,6 @@ Before the show, the loader also runs a long CPU-bound precalculation (0x54af0..
 Short version (the long one is `re/NOTES.md`): the EXE was unpacked by running its own PMODE/W stub under Unicorn; the program was then run
 under an emulated DOS/DPMI/VBE with a virtual 70 Hz timer and MIDAS's "No Sound" device, and every 512x256 frame was captured at the flip
 ("golden" frames). The part table above was read from the post-init memory snapshot (`ds:0x10bd3c`), the asset names from the load functions'
-string references, and the per-part details from the disassembly. The port itself is not a re-implementation of these effects but a static
-recompilation of the whole program to JavaScript, compared byte for byte with the golden frames (all frames from 3 to 5818 identical); see
-the README and the last section of the asm write-up for what that took.
+string references, and the per-part details from the disassembly. The port re-implements every part as readable JavaScript
+(`web/js/scenes/`, one module per part), compared byte for byte with the golden frames (all frames from 3 to 5818 identical), with an offline
+static recompile of the program as the reference for the values in between; see the README and the last section of the asm write-up.

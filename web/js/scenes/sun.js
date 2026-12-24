@@ -133,10 +133,9 @@ export class SunScene {
     for (let row = cy + 1; row < H; row++) this.blurSpan(cx + 1, W, ((cx << 16) + k) | 0, ((cy << 16) + (row - cy) * k) | 0, k, row * W, 1);
   }
 
-  // the picture for step n = trunc(0.3 * (t - t0)) (0x30f30)
-  drawPicture(n) {
-    const pic = this.pic;
-    pic.fill(0, 0, W * H);
+  // step n = trunc(0.3 * (t - t0)) of the scene (first half of 0x30f30): projected points and disc radii; returns the centre of the sun.
+  // Kept from frame to frame: `scale`, and the radius of the points that are off the screen
+  movePoints(n) {
     const m = 10 * n + 540, mt = X.mul(m, 0.31831927423205475);
     const sunX = X.add(X.mul(X.sin(X.mul(mt, 0.008333333333333333)), 100), 256);
     const sunY = X.add(X.mul(X.sin(X.mul(mt, 0.011111111111111112)), 70), 128);
@@ -160,10 +159,18 @@ export class SunScene {
     // next frame's scale: distance between the first two projected points / 350
     const ddx = X.sub(sx[1], sx[0]), ddy = X.sub(sy[1], sy[0]);
     this.scale = X.mul(X.sqrt(X.add(X.mul(ddx, ddx), X.mul(ddy, ddy))), 0.002857142857142857);
+    return [sunX, sunY];
+  }
+  // the picture for step n (0x30f30)
+  drawPicture(n) {
+    const pic = this.pic, [sunX, sunY] = this.movePoints(n), { sx, sy, radius } = this;
+    pic.fill(0, 0, W * H);
     for (let i = 0; i < NPOINTS; i++) if (radius[i] > 0.7) this.disc(sx[i], sy[i], radius[i]);
     this.zoomBlur(X.trunc(sunX), X.trunc(sunY), 0xfd84 - n);
   }
 
+  // the state a frame at time t leaves for the next one, without drawing (seeking)
+  follow(t, t0) { this.movePoints(X.trunc(X.mul(X.sub(t, t0), 0.3))); }
   // render(t) of the part (0x312d0), t and t0 in 1/100 s (demo clock); fadeFrom = time of the music event 0x420 (order 4 row 0x20)
   // or null before it
   render(t, t0, fadeFrom, surface) {

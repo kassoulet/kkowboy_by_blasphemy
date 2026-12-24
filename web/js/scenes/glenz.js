@@ -298,6 +298,7 @@ export class GlenzScene {
   }
   setup(t0) { this.state.setup(t0); this.first = true; }
   event(pos, time) { this.state.event(pos, time); }
+  follow() { this.first = false; }   // the first frame's camera is computed at another precision
   render(t, surface) {
     const st = this.state, faces = this.mesh.faces, n = this.n;
     surface.set(this.background);

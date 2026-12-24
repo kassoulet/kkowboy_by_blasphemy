@@ -594,3 +594,18 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
 - Checks on the final code: `port_par` 5818/5818 frames, timing 0, golden 0; `port_test 1 5818` (one chain) the same; `tunnel_check` 0 differing on 309 frames.
 - Left: put the port in the player (worker, seek; a jump to slot 11 has to start at slot 10, slot 10's hair needs a replay from its start), browser test,
   speed of slot 11 (35-45 ms/frame in node run alone, with other jobs on the machine), script counts from the XM, then the cut-over.
+
+## Session 28 (2026-12-24): the port in the player, cut-over
+- `web/js/worker.js` + `web/main.js`: two workers, clock = libopenmpt. The recompile, its snapshot and checkpoints moved from `web/` to `re/oracle/recompile` (oracle default DIR); the
+  old player is in the history (`web/main.js` at 522a7b3). Assets: `web/assets/kkowboy.dat` (copy of KKOWBOY.DAT) through `web/js/assets.js`, the same loader in node (`tools/assets.mjs`).
+- Clock: 885 cues, count / 70 - libopenmpt row time in 0.0819-0.0933 s (rows from the system libopenmpt in 1 ms blocks). The old player's 1.6 s offset was the same thing (118 ticks later).
+- What a frame needs from the ones before (needed for seeking), measured, not assumed:
+  - Six spot checks per slot said slots 1-4, 6, 8, 12 are functions of the time; the dense test then found slot 3's `first` flag (camera precision) and 12 frames of slot 8 with gaps.
+  - Slot 11: noise put on the surface before frame r is gone at frame e(r) = r + 4 to r + 13, except r in 4940-4969 (gone at 4968-4970) and 5092-5127 (gone at
+    5127-5129): the tube leaves an edge uncovered there. `TunnelScene.warmUp` = 12, or back to before the stretch.
+- **Firefox hang**: the page froze for good (CPU idle) shortly after Play in 3 test runs. Suspect: `AudioContext.outputLatency`, read by the clock on every refresh. First guess, "only while
+  the stream starts": reading it once, a second after the first sound, still hung (the 45/45 loads that seemed to prove it left each page before that read). Not reading it at all: 60/60
+  loads with 1.5 s of play each. The mechanism inside Firefox was not looked at.
+- One worker in Firefox was too slow for slots 4 and 8 while other jobs ran (about twice node's time); two keep up.
+- Checks after the move: port_par 5818/5818, timing 0, golden 0; seektest 746/746 and 5818/5818; tunnel (to 4900), rings, glenz (1290-1330), warp, cloth (2544-2600), tracks (3338-3380), thingie (every 40th
+  frame) and amokk checks 0 differing from `re/oracle/recompile`; fftest all passed.

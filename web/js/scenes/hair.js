@@ -154,6 +154,8 @@ export class HairScene {
     const iz = div(r(1), r(at[2])), x = f32(add(mul(mul(r(ZOOM), r(at[0])), iz), r(CX))), y = f32(sub(r(CY), mul(mul(r(ZOOM), r(at[1])), iz)));
     addScaled(surface, 512, 256, this.flare, x, y, f32(mul(r(at[2]), r(0.018))));
   }
+  // what a frame leaves for the next one, without drawing (seeking)
+  follow(t) { this.advance(t); }
   render(t, surface) {
     const { view, frame, place } = this.advance(t), light = lightVector(view, UP);
     for (const d of this.drawList(view, frame, place)) {   // the sphere fills the picture: nothing is cleared

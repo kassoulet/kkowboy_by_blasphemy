@@ -10,7 +10,7 @@ assembly in the pixel loops. Its internal surface is **32 bits per pixel** (`00R
 choice drives most of the tricks: three 8-bit channels in one 32-bit register, and in one place three channels in one 64-bit *double*.
 
 What is verified and what is not: the instruction listings, table contents and constants are checked against the binary. Statements about which
-scene uses a routine come from call sites found in the disassembly and the recompiled call graph (`re/rc/js/kk.gen.mjs`). Where a purpose is
+scene uses a routine come from call sites found in the disassembly and the call graph of an offline static recompile (`re/rc/`). Where a purpose is
 *inferred* (from the picture, not from code), it says so.
 
 ---
@@ -264,8 +264,8 @@ come from a 16x16 table of four bytes at 0x7dea60, indexed by the top 4 bits of 
 
 Like section 1, a power-of-two weight total makes the normalisation a shift, here in integers. The driver 0x30a90 calls 0x30970 for the
 four quadrants around the blur centre (passed from 0x31264), with +-1 steps; since source and destination are the same buffer, a ray can grow
-within a single pass (inferred from the in-place addressing; the read/write order was not traced). This loop was the recompile's hot spot; the port replaces it with an equivalent native JS loop
-(`re/rc/patches.txt`), bit-identical on all frames.
+within a single pass (inferred from the in-place addressing; the read/write order was not traced). In the port it is `zoomBlur` in
+`web/js/scenes/sun.js`; the tunnel of the credits part has a truecolor relative (`smear` in `web/js/scenes/tunnel.js`).
 
 ## 7. The halftone logo: float compares done as integer compares (0x31078..0x311b4)
 
@@ -305,7 +305,7 @@ The point's value `rast[sy][sx] * k` becomes the **radius** of an antialiased di
 31292: 66 61          popaw
 ```
 
-Two small slips in this inline asm (harmless, and reproduced by the port because the recompile runs the same instructions): `pushaw/popaw` save
+Two small slips in this inline asm (harmless, and reproduced by the port): `pushaw/popaw` save
 only the low 16 bits of the registers, and the `dec ecx / jne` loop runs over indices `0x20000 .. 1`, so it converts one byte past the buffer into
 one pixel past the 512x256 surface and never writes pixel 0.
 
@@ -379,7 +379,7 @@ The 3D engine's sort (sorting method 1 or 2, set by 0x3e970; 0 draws in submissi
 
 The drawing walk writes 0 into every link it follows, so the 16 KB of bucket heads are clean for the next frame without a separate clear.
 The `fistp` takes whatever rounding mode is live: with RC = up (scene 2 on) every fractional key goes to the next bucket up (nearer the
-viewer, drawn later) instead of the nearest one, which can swap faces that are close in depth. Another reason the recompile has to model the
+viewer, drawn later) instead of the nearest one, which can swap faces that are close in depth. Another reason a port has to follow the
 control word exactly.
 
 The scenes themselves come from 3D Studio files: 0x42580 fills a table of `{chunk id, parent, handler}` records (0x4d4d main, 0x3d3d editor,
@@ -441,7 +441,7 @@ The library is classic Watcom (`fstsw` + `sahf` branching, a two-in-one `shr/jbe
 mode. Part 10 lights its boxes with `alpha = 0.2 + k_i * pow(0.5, (t - t_i) * 0.1)` (0x289d1..0x28a11; the decay halves every 0.1 s after each
 cue). When `t - t_i` is exactly 20 (centiseconds), `20 * 0.1` in extended precision is `2 + 1.1e-17`, and under RC = up `frndint` gives **3**:
 not an integer, so the general path computes `0.5^(2+1.1e-17)` = 0.25. A port that sees `2.0` takes the integer path, and if its `fistp` then
-rounds the exact value up as well, gets `0.5^3`: the 23 frames 3822-4120 of the recompile were wrong in the "kk" box until `frndint`
+rounds the exact value up as well, gets `0.5^3`: 23 frames in 3822-4120 of the offline recompile were wrong in the "kk" box until `frndint`
 rounded the exact double-double value (README).
 
 ## 13. `__CHP` and the control word (0x50ae2)
@@ -465,17 +465,18 @@ section 10's `fistp`, section 12's `frndint`, every `fstp dword` of a vertex) in
 
 ## What made the port hard
 
-The port is a static recompilation of the whole image to JavaScript (`re/rc/x86js.py`), compared byte for byte with frames captured from the
-original under Unicorn (README). Two things took most of the time, both in the x87:
+The port (`web/js/`) is readable JavaScript, one module per part, and gives the same pixels as frames captured from the original under Unicorn
+(README). It was checked against an offline static recompile of the whole program (`re/rc/x86js.py`), which had to be made exact first. Two things
+took most of the time there, both in the x87, and the port follows the same rules (`web/js/fpu24.js`, `fpu64.js`):
 
 * **Extended precision with directed rounding.** With CW 0xb3f every add/mul/div/sqrt rounds to a 64-bit mantissa *upwards*. JavaScript has
-  only round-to-nearest doubles, so `re/rc/js/x86rt.mjs` keeps each x87 register as a double-double (hi + lo) and rounds every result to the
+  only round-to-nearest doubles, so each x87 register is kept as a double-double (hi + lo), and the code rounds every result to the
   64-bit grid by RC; float32 stores, `fist`/`fistp` and `frndint` round the exact pair. Each wrong guess showed up as a handful of bytes in some
   frame hundreds of frames later: a float32 slope in the line clipper (frame 1938, the Wu line of section 2), the extended-vs-double compare of
   section 11 (which entry runs in which frame), the `pow` test of section 12 (frames 3822-4120), an `fsqrt` in a matrix inverse
   (0x44180, frame 1587), a negative value in a `frndint` blit position (frame 1933). `re/NOTES.md` Sessions 9-14 log each one.
 * **The golden is an emulator, not a PC.** Unicorn (QEMU) computes `fsin/fcos/fpatan/f2xm1/fyl2x` with the host's glibc on doubles, so the
-  recompile uses a double-double libm that agrees with glibc on every input the demo hits. Interrupt timing in the golden is "flip-locked"
+  port uses a double-double libm that agrees with glibc on every input the demo hits. Interrupt timing in the golden is "flip-locked"
   (the ticks of a frame are delivered at the frame-wait loop), not what a real 1997 PC would interleave mid-frame; frames 1 and 2 of the
   golden read uninitialised stack and are believed wrong in the golden itself. The result is exact against *this* reference (frames
   3-5818, 0 differing bytes), not verified against real hardware.

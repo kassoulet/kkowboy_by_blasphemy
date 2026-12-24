@@ -193,7 +193,10 @@ export function drawPerspective(surface, pitch, d, tex, level) {
 // ---- the part ----
 const packed = Q => Uint32Array.from({ length: 256 }, (_, i) => Q[3 * i] << 16 | Q[3 * i + 1] << 8 | Q[3 * i + 2]);
 const GREY_BLUE = ['rundtom02', 'tag01', 'gulv01'];
+// frames of the part (from 0) in which such a gap shows the frame before (measured, tools/seektest.mjs)
+const GAPS = new Set([4, 57, 114, 127, 140, 147, 163, 173, 185, 230, 250, 266]);
 export class SoejlerScene {
+  static warmUp(n) { return GAPS.has(n) ? 1 : 0; }   // how many frames before frame n have to be drawn for its picture to be right
   // bytes: soejler.3ds; pillar, mirror (tuntex2r.png, tuntex3r.png), environment (stefenv.png), overlay (pillds4.png): decoded PNGs
   constructor(bytes, pillar, mirror, environment, overlay) {
     this.geometry = new SoejlerGeometry(bytes); this.overlay = overlay;

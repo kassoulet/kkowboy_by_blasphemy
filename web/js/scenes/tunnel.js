@@ -126,6 +126,10 @@ export function smear(surface, cx, cy) {
 // ---- the part ----
 const PER_FRAME_POINTS = 80 * SIDES, PER_FRAME_FACES = 160 * SIDES, LEVEL = { level: 0, mask: 0xffff, offset: 0 };
 export class TunnelScene {
+  // How many frames before frame n of the part (from 0) have to be drawn for its picture to be right, whatever was on the surface; more than n: slot 10's
+  // last picture is needed. The smear carries every picture into the next ones; what is left of it is gone after at most 12 frames, except in two stretches
+  // where the tube leaves an edge of the screen uncovered (measured on the frames of the golden's schedule, tools/seektest.mjs)
+  static warmUp(n) { return n < 20 ? n + 1 : n > 100 && n < 145 ? n - 96 : n > 248 && n < 301 ? n - 244 : 12; }
   // texture: indi.png (256 x 256); credits: [credits1.png, credits2.png], all decoded
   constructor(texture, credits) {
     this.mesh = tubeMesh(); this.credits = credits; const p = texture.pixels, c = texture.channels;
@@ -174,6 +178,7 @@ export class TunnelScene {
     if (a.flags | b.flags | c.flags) clip(a, b, c, 0, draw); else draw(a, b, c);
   }
   drawTriangle(surface, p, q, s) {   // 0x22410: 1 / z, u / z, v / z and the winding, then the mapper 0x47420
+    if (!surface) return;
     const d = (e, g) => sub(r(e), r(g)), area = sub(mul(d(q.sx, p.sx), d(s.sy, p.sy)), mul(d(q.sy, p.sy), d(s.sx, p.sx))), pts = area.h > 0 ? [p, s, q] : [p, q, s];
     const w = pts.map(o => f32(div(r(1), r(o.z)))), over = key => pts.map((o, i) => f32(mul(r(o[key]), r(w[i]))));
     drawPerspective(surface, 512, { sp: pts.flatMap(o => [o.sx, o.sy]), uv: pts.flatMap(o => [o.u, o.v]), plane: { w, uw: over('u'), vw: over('v') } }, this.texture, LEVEL);
@@ -186,9 +191,12 @@ export class TunnelScene {
   // The part has a surface of its own, which overlaps the screen surface in memory: it begins 0x22800 bytes = 69 rows before it. So it starts with
   // the last picture of slot 10, 69 rows lower, under black rows. The tube leaves some of it visible for four frames.
   takeOver(surface) { surface.copyWithin(69 * 512, 0, (256 - 69) * 512); surface.fill(0, 0, 69 * 512); this.fresh = false; }
+  // what a frame leaves in the point records and sort arrays for the next one, without drawing (seeking). For the picture see warmUp
+  follow(t) { rounding = 2; this.fresh = false; const time = this.time(t); if (time < 1000) this.drawTunnel(time, null); }
+  time(t) { return f64(mul(sub(r(t), r(this.t0)), r(0.25))); }
   render(t, surface) {
     rounding = 2; if (this.fresh) this.takeOver(surface);
-    const time = f64(mul(sub(r(t), r(this.t0)), r(0.25)));
+    const time = this.time(t);
     if (time < 1000) { this.drawTunnel(time, surface); smear(surface, ...this.centre()); }
     if (this.showCredits) { blendPicture(surface, 512, this.credits[0], 40, 100); blendPicture(surface, 512, this.credits[1], 0, 180); }
   }

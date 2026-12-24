@@ -1,13 +1,13 @@
 // oracle.mjs - offline reference for the readable port: drives the static recompile of KKOWBOY.EXE (re/rc/js/kk.gen.mjs on x86rt.mjs, never shipped by the port)
 // frame by frame from the emulator snapshot or a checkpoint, and exposes the guest memory so ported code can be diffed per frame and per intermediate buffer.
-// Data: the recompile player's snapshot + checkpoints + resume chains (default DIR = web/recompile, env KKRC; regenerate with re/rc/mkck.mjs + mkweb.sh).
+// Data: the recompile player's snapshot + checkpoints + resume chains (default DIR = re/oracle/recompile, env KKRC; regenerate with re/rc/mkck.mjs + mkweb.sh).
 // Frames are the flip-locked 25 fps schedule of the golden (re/rc/ticks.json), exact vs re/golden/run4 for frames 3..5818.
 import fs from 'fs'; import zlib from 'zlib';
 import * as R from '../rc/js/x86rt.mjs';
 import * as G from '../rc/js/kk.gen.mjs';
 import { createCore } from '../rc/core.mjs';
 const HERE = new URL('.', import.meta.url).pathname;
-export const DIR = process.env.KKRC || HERE + '../../web/recompile';
+export const DIR = process.env.KKRC || HERE + 'recompile';
 export { R };
 // guest addresses of the demo framework (see re/NOTES.md Session 16)
 export const A = {

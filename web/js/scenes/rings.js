@@ -262,6 +262,8 @@ export class RingsScene {
     const level = this.curves.log[Math.max(0, Math.min(255, E.roundInt(mul(r(f32(length)), r(1.6)), 3)))];
     this.curves.rounding = mode; this.curves.segment(surface, 512, 256, 512, p, d, level, q, d, level);
   }
+  // what a frame leaves for the next one, without drawing (seeking)
+  follow(t) { this.state.advance(t); this.mode = 2; }
   render(t, surface) {
     surface.fill(BACKGROUND); this.state.advance(t);
     let mode = this.mode;   // the first ring face switches to round up, for good
