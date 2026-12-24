@@ -34,7 +34,8 @@ export const SCRIPT = [
   { slot: 7, startPos: 0x1310, endPos: 0x180a, startCount: 6682, events: rows(0x1311, 0x1809) },
   { slot: 8, startPos: 0x180a, endPos: 0x1a0a, startCount: 8442, events: { 0x1934: 9033 } },
   { slot: 9, startPos: 0x1a0a, endPos: 0x1c0a, startCount: 9159, events: rows(0x1a0b, 0x1c09) },
-  { slot: 10, startPos: 0x1c0a, endPos: null, startCount: 9875, events: {} },
+  { slot: 10, startPos: 0x1c0a, endPos: 0x1f0a, startCount: 9875, events: rows(0x1c0b, 0x1f09) },
+  { slot: 11, startPos: 0x1f0a, endPos: null, startCount: 10950, events: {} },
 ];
 // counter value at which slot s is marked done (its end position reached), when known
 export const endCount = s => SCRIPT[s + 1] ? SCRIPT[s + 1].startCount : Infinity;

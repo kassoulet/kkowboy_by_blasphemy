@@ -16,6 +16,7 @@ import { BlobScene } from './scenes/blob.js';
 import { ClothScene } from './scenes/cloth.js';
 import { SoejlerScene } from './scenes/soejler.js';
 import { RingsScene } from './scenes/rings.js';
+import { HairScene } from './scenes/hair.js';
 import { introState } from './data/intro_state.js';
 import { clearBorder } from './surface.js';
 
@@ -28,19 +29,19 @@ class SunPart {
 }
 
 export class Demo {
-  static PORTED = 10;   // slots 0-9
+  static PORTED = 11;   // slots 0-10
   // assets: { rast: Uint8Array (RAST.PNG grey), logo: sprite (KKLOGOO.PNG), os: [3 sprites] (OS1-3.PNG), objekkt: OBJEKKT.3DS bytes,
   //   glenzb: GLENZB.PNG decoded, amokk: AMOKK2.3DS bytes, circles: [CIRC0000.PNG .. CIRC0070.PNG] and cldsmap: CLDSMAP2.PNG decoded,
   //   thingie: THINGIE3.3DS bytes, coloursp / clrtext: COLOURSP.PNG / CLRTEXT.PNG, kkbback / kkbtop / kkbbot: KKB*.PNG decoded, abc: the ten ABC800*.PNG, font / topleft / botleft / right: *.PNG decoded,
   //   soejler: SOEJLER.3DS bytes, tuntex2r / tuntex3r / stefenv / pillds4: *.PNG decoded,
-  //   spirals: [SPIRAL1.PNG .. SPIRAL4.PNG] decoded }
+  //   spirals: [SPIRAL1.PNG .. SPIRAL4.PNG] decoded, hair: HAIR.3DS bytes, oraflare: ORAFLARE.PNG decoded }
   constructor(assets) {
     this.parts = [new SunPart(new SunScene(assets.rast, assets.logo, introState)), new PurpleScene(assets.os), new WarpScene(),
       new GlenzScene(assets.objekkt, assets.glenzb), new AmokkScene(assets.amokk, assets.circles, assets.cldsmap),
       new ThingieScene(assets.thingie, assets.coloursp, assets.clrtext), new BlobScene(assets.kkbback, assets.kkbtop, assets.kkbbot),
       new ClothScene(assets.abc, assets.font, assets.topleft, assets.botleft, assets.right),
       new SoejlerScene(assets.soejler, assets.tuntex2r, assets.tuntex3r, assets.stefenv, assets.pillds4),
-      new RingsScene(assets.spirals)];
+      new RingsScene(assets.spirals), new HairScene(assets.hair, assets.oraflare)];
     this.surface = new Uint32Array(512 * 256);
     // the golden starts in the middle of slot 0, already set up
     this.slot = 0; this.started = true; this.k = 0; this.delivered = new Set();

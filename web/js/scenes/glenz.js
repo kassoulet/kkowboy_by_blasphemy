@@ -71,20 +71,20 @@ import { normaliseColumns, transform } from '../three/matrix64.js';
 export function lightVector(C, rc) { const N = normaliseColumns(C, rc); return [N[2], N[6], N[10]]; }
 const tbyte = (mant, exp) => { const h = Number(mant) * 2 ** (exp - 63), l = Number(mant - BigInt(Math.round(h * 2 ** (63 - exp)))) * 2 ** (exp - 63); return E.ext(h, l); };
 const HALF_PI_80 = tbyte(0xc90fdaa22168c000n, 0), PI_80 = tbyte(0xc90fdaa22168c000n, 1);
-export function acos80(d) {
-  const x = r(d), s = E.sub(r(1), E.mul(x, x, 0), 0);
+export function acos80(d, rc = 0) {
+  const x = r(d), s = E.sub(r(1), E.mul(x, x, rc), rc);
   if (s.h === 0) return d > 0 ? r(0) : PI_80;
-  return E.sub(HALF_PI_80, E.atan2(x, E.sqrt(s, 0)), 0);
+  return E.sub(HALF_PI_80, E.atan2(x, E.sqrt(s, rc)), rc);
 }
-export function shadeIndex(normal, R, L) {
-  const n = transform(R, normal[0], normal[1], normal[2], 0, [0, 0, 0]);
-  const dot = () => E.add(E.add(E.mul(r(n[1]), r(L[1]), 0), E.mul(r(n[0]), r(L[0]), 0), 0), E.mul(r(n[2]), r(L[2]), 0), 0);
+export function shadeIndex(normal, R, L, rc = 0) {   // rc: slot 10 shades at round up
+  const n = transform(R, normal[0], normal[1], normal[2], rc, [0, 0, 0]);
+  const dot = () => E.add(E.add(E.mul(r(n[1]), r(L[1]), rc), E.mul(r(n[0]), r(L[0]), rc), rc), E.mul(r(n[2]), r(L[2]), rc), rc);
   let d = dot();
-  if (d.h > -1 || (d.h === -1 && d.l > 0)) { const f = E.toF32(d, 0); d = f < 1 ? E.toF32(dot(), 0) : 1; }
+  if (d.h > -1 || (d.h === -1 && d.l > 0)) { const f = E.toF32(d, rc); d = f < 1 ? E.toF32(dot(), rc) : 1; }
   else d = -1;
-  let v = E.sub(r(Math.PI / 2), acos80(d), 0);
-  v = E.mul(E.mul(v, r(126), 0), r(0.6366197723675814), 0);
-  return E.fist(E.sub(r(128), v, 0), 0) & 0xff;
+  let v = E.sub(r(Math.PI / 2), acos80(d, rc), rc);
+  v = E.mul(E.mul(v, r(126), rc), r(0.6366197723675814), rc);
+  return E.fist(E.sub(r(128), v, rc), rc) & 0xff;
 }
 
 // ---- flash and palettes (round-up era; frame 1290's start, at CW 0, is not modelled here) ----

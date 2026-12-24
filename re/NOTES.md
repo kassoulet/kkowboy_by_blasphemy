@@ -558,3 +558,17 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   `Curves64.rounding`; the fixed-point trick rounds to nearest twice there (register, then double). The clock of that frame too (`resetsFpu`).
 - Words spiral1-4.png at (42 + 96 i, 58): opacity 1 -> 0x37588, else 0x37702 with weights trunc(i a + (1 - a) 255) and colours trunc(c a).
 - `Demo.time` = clock given to render; port_test / port_par compare it with the oracle's argument (no rule about which clock in the tools any more).
+
+## Session 26 (2026-12-24): slot 10 (render 0x2d960, "hair.3ds"), frames 4147-4839 exact
+- `web/js/scenes/hair.js`. No finit anywhere in the part: 64-bit, round up throughout (`shadeIndex` / `acos80` got a rounding argument; slots 3-8 keep 0).
+- File time f32((tl + 150) * 0.26); camera and "Hair" node animated (one position key per frame), the rest static. Scale 1.015625 x 2.03125, far 5000,
+  faces sorted by the mean z of their first three points; the hair item is inserted first (scene object list before mesh list). The surface is never
+  cleared: GeoSphere0, seen from inside, covers it (port_par starts the slot on noise).
+- Hairs 0x31be0 / 0x31cb0 / 0x321e0: 486 records of 0x60 bytes, one per vertex. Per frame: skin = root * M, lift = 30 * (normal * rot M),
+  force = 0.00035687 * (skin + lift - tip) - 0.00020494 * speed, speed += dt * force, tip += dt * speed, tip pulled back to 30 from the skin.
+  M = rotZ(a1) * rotX(a2) * node. Drawn as Hermite curves (z clamped to 12, brightness LOG[trunc(512000 * 256 / z^3)] at the skin, 0 at the tip).
+- Cues: 0x1d0a (count 10232), 0x1e0a (10590) set the two spins; 0x1e00 (10534) moves the hair's sort depth from z - 22 to z.
+  All 191 cues of the slot follow the `rows` formula. Slot 11 starts at count 10950.
+- Flare 0x352a0: oraflare.png, additive, scale z * 0.018 texels per pixel, 16.16 steps rounded up, no filtering.
+- Tube faces 0x45090: subtractive lines 0x498c0 and additive fill 0x45500, fill first when the winding is positive. Edge masks 0x3d3b0(-0.02): the lower
+  numbered face of each pair draws the edge.

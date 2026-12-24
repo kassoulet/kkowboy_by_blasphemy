@@ -42,13 +42,14 @@ port is rendered chained from golden frame 1, state carried across parts). Scene
 | 7 | 2544-3337 | names of demo groups scrolling over a rippling cloth, ten-picture background loop (`scenes/cloth.js`) | **exact 794/794** |
 | 8 | 3338-3795 | pillars, mirrors and two rings of soejler.3ds, file-animated camera, mip-mapped perspective textures (`scenes/soejler.js`, `three/tracks.js`) | **exact 458/458** |
 | 9 | 3796-4146 | twenty turning ring segments inside a tube of glowing lines, wire cylinder, four words (`scenes/rings.js`) | **exact 351/351** |
-| 10-12 | 4147-5818 | | not ported |
+| 10 | 4147-4839 | hairy ball (486 hairs on springs, each a glowing curve) with a flare, two wire tubes, dark sphere, file-animated camera of hair.3ds (`scenes/hair.js`) | **exact 693/693** |
+| 11-12 | 4840-5818 | | not ported |
 
-Check: `sh tools/capped.sh node tools/port_par.mjs` (56 s; `capped.sh` limits the memory): every frame 1-4146 equals the oracle's 512x256
-frame, the oracle equals the golden on frames 3-4146, and which part renders and the clock it gets equal the oracle's render call on all
-4146 frames. It cuts the run at slot starts: slots 0-2 run chained from frame 1, slots 3 to 9 each start on a surface filled with
+Check: `sh tools/capped.sh node tools/port_par.mjs` (56 s; `capped.sh` limits the memory): every frame 1-4839 equals the oracle's 512x256
+frame, the oracle equals the golden on frames 3-4839, and which part renders and the clock it gets equal the oracle's render call on all
+4839 frames. It cuts the run at slot starts: slots 0-2 run chained from frame 1, slots 3 to 10 each start on a surface filled with
 noise, which shows they carry nothing over. The uninterrupted chain in one process,
-`tools/port_test.mjs 1 4146` (103 s), gives the same: 0 differing. Port speed in node in that run: 9.7 ms/frame on average; slot 4 is the slowest.
+`tools/port_test.mjs 1 4839` (122 s), gives the same: 0 differing. Port speed in node in that run: 9.5 ms/frame on average; slot 4 is the slowest.
 Unit checks against the oracle's memory: slot 2 `node tools/warp_check.mjs`; slot 3 `node tools/load3ds_check.mjs` (3DS reader, mesh
 bake, face planes, weld/adjacency, normals: 0 differing), `node tools/glenz_check.mjs 1290 1585` (breathing, normals, keyframer local
 matrix, camera/view/projection, camera-space vertices, screen coordinates, back-face face list, shading rotation, face colours from the
