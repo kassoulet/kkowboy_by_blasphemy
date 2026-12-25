@@ -644,4 +644,8 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   ran at mixed precision in the emulator; kept as a captured number, because 35 pixels of frame 1 depend on it.
 - **Speed**: `fpu64.js` takes powers of two from a table and steps doubles without BigInt (32,000,080 random results equal to the old version); `drawPerspective` finds the pixels of its 8 rows first and
   skips empty blocks. Slot 11's first 120 frames in node: 44.6 -> 36.9 ms/frame (load average 3.4-3.8, one run each).
+- **Checks on the final code**: port_par 5818/5818, timing 0, golden 0; rate_test 11281/11281, timing 0; seektest 5818/5818 on noise and 746/746 jumps, longest 2.5 s (3.3 s before the speed-up, other load);
+  `tools/cue_check.mjs`: all 2384 positions in the ring equal `cueCount`; fftest locally and on the live URL: pictures and seeks exact, 0 console errors, but 2 to 5 of its real-time checks failed with a load
+  average of 5-8 from other jobs (the version before failed 4 of them at 4.9). In one live run the music had not reached 1.5 s within 6 s of the first Play; the later ones in that run started.
+  Not repeated on a quiet machine. The per-stage tools (rings_check etc.) were adapted to `startCounts` and not run again. `?fps=70` was tested locally only (before the speed-up).
 

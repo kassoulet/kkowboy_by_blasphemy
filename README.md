@@ -130,9 +130,10 @@ golden, so it shows these artefacts too (a real PC would show the curve and blen
   | ms/frame, one thread | 3.5 | 6.8 | 11.7 | 11.1 | 21.9 | 17.5 | 7.3 | 3.1 | 17.1 | 12.0 | 8.5 | 31.4 | 9.4 |
   | budget | 57.8 | 25.4 | 44.1 | 34.6 | 29.6 | 30.2 | 40.5 | 31.7 | 22.4 | 29.1 | 22.2 | 66.4 | 23.5 |
 
-  The table is from before 2026-12-25; since then the shared x87 model and the perspective mapper (slots 8 and 11) are faster: slot 11 in node, first 120 frames, 44.6 -> 36.9 ms (one run each).
-  In Firefox with other jobs running (load average 4-5), the version before and this one, pictures shown at the refresh they were due: slot 4 15 of 203 -> 201 of 203; slot 8 36 of 245 -> 201 of 244;
-  slot 10 246 of 251 -> 234 of 249; slot 11 0 of 86 -> 85 of 85 (one run each, the load was not the same).
+  The table is from before 2026-12-25; since then the shared x87 model and the perspective mapper (slots 8 and 11) are faster: slot 11 in node, first 120 frames, 44.6 -> 36.9 ms (one run each); in processor time on a heavily loaded machine 77 -> 61 ms, slot 4 72 -> 62 ms, slots 8 and 10 the same.
+  Playing in Firefox was only tested with other jobs on the machine that day, and there the port did not keep up everywhere. Pictures shown at the refresh they were due, slots 4, 8, 10, 11
+  (one 6 s stretch each, slot 11 straight after a jump): version before, load average 4.9: 15/203, 36/245, 246/251, 0/86; this one, local, 5.3: 201/203, 201/244, 234/249, 85/85; live, 7.7: 0/202, 31/242,
+  173/249, 0/86; live again, 6.2: 125/199, 10/249, 172/239, 0/86. The scatter is too large to say how much the change helps in the browser. Pictures and seeks were exact in all of these runs that got to them.
 
 - **Browser test** (`node tools/fftest.mjs`, headless snap Firefox): all checks passed on 2026-12-24, load average 1.7. No console error; 60/60 loads followed by Play start (separate run); in seven stretches of
   4.5-8 s, one or more in slots 0, 4, 8, 10, 11 and 12, every frame that was current at a display refresh (61/s) was shown at that refresh, 1535 of 1535. The schedule has frames one 14 ms tick
