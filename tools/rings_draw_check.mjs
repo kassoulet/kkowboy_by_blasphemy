@@ -5,7 +5,7 @@ import { createOracle } from '../re/oracle/oracle.mjs';
 import * as GEN from '../re/rc/js/kk.gen.mjs';
 import * as R from '../web/js/scenes/rings.js';
 import * as E from '../web/js/fpu64.js';
-import { SCRIPT, clock64, frameCount } from '../web/js/timeline.js';
+import { SCRIPT, startCounts, clock64, frameCount } from '../web/js/timeline.js';
 const LAST = +(process.argv[2] || 4146), FROM = +(process.argv[3] || 3796), S = SCRIPT[9], st = new R.RingsState(), o = createOracle(), ind = o.R.H.ind, done = new Set(), bad = {}, pal = R.ringPalettes();
 let draws = 0, pixels = 0, orig = [], active = false, first = true, frame = 0;
 const no = (what, ...info) => { bad[what] = (bad[what] || 0) + 1; if (bad[what] <= 4) console.log(frame, what, ...info); };
@@ -22,7 +22,7 @@ o.R.H.ind = a => {
   orig.push({ sp, shade, odd });
 };
 const copy = new Uint32Array(512 * 256), same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-st.setup(clock64(S.startCount)); o.goto(3795); let n = 0;
+st.setup(clock64(startCounts[S.slot])); o.goto(3795); let n = 0;
 for (let k = 3796; k <= LAST; k++) {
   frame = k; const c = frameCount(k), t = k === 3796 ? c * 100 / 70 : clock64(c), mode = k === 3796 ? 0 : 2;
   for (const pos of Object.keys(S.events).map(Number)) if (S.events[pos] < c && !done.has(pos)) { done.add(pos); st.event(pos, clock64(S.events[pos])); }

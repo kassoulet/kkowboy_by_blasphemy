@@ -3,9 +3,9 @@
 // generator, and every ring's mesh (0x26830: vertices, brightness, faces). The words' opacity is not compared (it is only passed on the stack).
 import { createOracle } from '../re/oracle/oracle.mjs';
 import { RingsState, ringSegment, segmentMesh } from '../web/js/scenes/rings.js';
-import { SCRIPT, clock64, frameCount } from '../web/js/timeline.js';
+import { SCRIPT, startCounts, clock64, frameCount } from '../web/js/timeline.js';
 const LAST = +(process.argv[2] || 4146), FROM = +(process.argv[3] || 3796), S = SCRIPT[9], st = new RingsState(), o = createOracle(), bad = {}, done = new Set(); let n = 0, shown = 0, vertices = 0;
-st.setup(clock64(S.startCount)); o.goto(3795);
+st.setup(clock64(startCounts[S.slot])); o.goto(3795);
 for (let k = 3796; k <= LAST; k++, n++) {
   o.step(); if (o.lastRender.fn !== 0x28530) { console.log('slot 9 ends before frame', k); break; }
   const c = frameCount(k), t = k === 3796 ? c * 100 / 70 : clock64(c);   // the first frame's clock is read at round to nearest

@@ -10,11 +10,11 @@ import { bakeMesh, facePlane, weld, adjacency, normals } from '../three/mesh.js'
 import { identity, multiply, normaliseColumns, rotationPart, rotateX, rotateY, translate } from '../three/matrix64.js';
 import { cameraSpace, clipPolygon, drawFlat, expandBackground, frontFaces, gradient64, lightVector, outcode, pow64, project, projection, shadeIndex } from './glenz.js';
 import { drawLineSubtractive, lineTable } from '../line.js';
+import { CLOCK, Random } from '../random.js';
 const r = x => E.ext(x), UP = 2;
 const SCALE_X = 0.6953125, SCALE_Y = 1.390625, DEPTH_SCALE = Math.fround(4096 / 5000), THIRD = Math.fround(1 / 3), REF = 99;
-// text columns: x, scroll speed (rows per 1/100 s), start row offset. The offsets are trunc(rand() * 0.1526 + 100) with a generator
-// seeded by the clock at load (0x2eb30): these are the captured run's values, another start gives others.
-const COLUMNS = [{ x: 10, speed: 0.7, offset: 4548 }, { x: 22, speed: 0.8, offset: 1389 }, { x: 34, speed: 0.6, offset: 2720 }];
+// text columns: x, scroll speed (rows per 1/100 s), start row trunc(rand() * 5000 / 32767 + 100) (0x2eb30)
+const random = new Random(CLOCK ^ 0xbde2a4), COLUMNS = [[10, 0.7], [22, 0.8], [34, 0.6]].map(([x, speed]) => ({ x, speed, offset: Math.trunc(random.next() * Math.fround(5000 / 32767) + 100) }));
 
 // 0x2e870: every vertex moved along its direction to distance (|v| / 99)^s * 99
 export function powerBreathe(src, s, out) {

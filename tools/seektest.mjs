@@ -5,9 +5,11 @@
 //          random frames, in shuffled order, then every frame of slot 11, every third jump preceded by one that is abandoned halfway; then short forward skips.
 import { fork } from 'child_process';
 import { Demo } from '../web/js/demo.js';
+import { LAST, useRate } from '../web/js/timeline.js';
 import { clearBorder } from '../web/js/surface.js';
 import { loadAssets } from './assets.mjs';
-const LAST = 5818, mode = process.argv[2] === '--run' ? process.argv[3] : null;
+useRate(process.env.FPS);   // FPS=70: the smooth mode
+const mode = process.argv[2] === '--run' ? process.argv[3] : null;
 if (mode) {
   const demo = new Demo(await loadAssets()), S = demo.surface, out = [];
   const hash = () => { let x = 0; for (let i = 0; i < S.length; i++) x = Math.imul(x ^ (S[i] & 0xffffff), 16777619) + i | 0; return x; };
@@ -24,7 +26,7 @@ if (mode) {
     const go = (k, stop = Infinity) => { const t = performance.now(), from = demo.aim(k); while (demo.k < k && demo.k < stop) demo.step(demo.k + 1 >= from); if (demo.k === k && demo.drawn === k) out.push([k, hash(), performance.now() - t]); };
     targets.forEach((k, i) => { if (i % 3 === 0) { const q = 1 + random(LAST); go(q, Demo.firstFrame(Demo.slotOf(q)) + random(200) - 1); } go(k); });
     for (let i = 0, a = Demo.firstFrame(11), n = Demo.firstFrame(12) - a; i < n; i++) go(a + i * 100 % n);
-    for (const k of [1, 800, 1500, 2100, 2500, 3000, 4000, 4700, 4838, 4960, 5000, 5110, 5600]) { go(k); for (let i = 0, q = k; i < 12; i++) { q += 1 + random(4); go(q); } }   // dropped frames
+    for (const k of process.env.FPS ? [1, 2500, 4000, 5400, 6900, 7360, 8500, 9000, 9860, 9990, 10100, 11000] : [1, 800, 1500, 2100, 2500, 3000, 4000, 4700, 4838, 4960, 5000, 5110, 5600]) { go(k); for (let i = 0, q = k; i < 12; i++) { q += 1 + random(4); go(q); } }   // dropped frames
   }
   process.send(out, () => process.exit(0));
 } else {

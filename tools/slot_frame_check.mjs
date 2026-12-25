@@ -5,10 +5,10 @@ import { createOracle } from '../re/oracle/oracle.mjs';
 import { loadAssets } from './assets.mjs';
 import { Demo } from '../web/js/demo.js';
 import { clearBorder, surfaceToBgr } from '../web/js/surface.js';
-import { SCRIPT, clock64, frameCount } from '../web/js/timeline.js';
+import { SCRIPT, startCounts, clock64, frameCount } from '../web/js/timeline.js';
 const FIRST = +(process.argv[2] || 1586), LAST = +(process.argv[3] || 1930), STEP = +(process.argv[4] || 1);
-const slot = SCRIPT.findLastIndex(s => s.startCount < frameCount(FIRST)), part = new Demo(await loadAssets()).parts[slot], S = SCRIPT[slot], done = new Set();
-part.setup(clock64(S.startCount));
+const slot = startCounts.findLastIndex(c => c < frameCount(FIRST)), part = new Demo(await loadAssets()).parts[slot], S = SCRIPT[slot], done = new Set();
+part.setup(clock64(startCounts[slot]));
 const o = createOracle(), surface = new Uint32Array(512 * 256), a = new Uint8Array(512 * 256 * 3), b = new Uint8Array(512 * 256 * 3);
 let ok = 0, bad = 0, ms = 0; o.goto(FIRST - 1);
 for (let k = FIRST; k <= LAST; k++) {

@@ -17,8 +17,10 @@ new ResizeObserver(present).observe(cvs); addEventListener('resize', present); d
 // ---- time: everything is in seconds of music ----
 // The demo counts 70 Hz ticks. On all 885 music cues of the parts, tick / 70 is 0.082-0.093 s ahead of the time libopenmpt gives for the same row (one tick
 // of rounding); OFFSET is the middle. Frame k is on the screen from the tick its drawing ended at (the next frame's start count).
-import { frameCount } from './js/timeline.js';
-const OFFSET = 0.0876, DUR = 196.48, LAST = 5818, AHEAD = 4;
+// ?fps=70: the smooth mode, one picture per tick except in slots 7 and 11 (js/timeline.js useRate). Anything else is the recorded schedule.
+import { LAST, frameCount, useRate } from './js/timeline.js';
+const query = new URLSearchParams(location.search), rate = query.get('fps'), smooth = useRate(rate);
+const OFFSET = 0.0876, DUR = 196.48, AHEAD = smooth ? 9 : 4;
 const shownFrom = Float64Array.from({ length: LAST + 1 }, (_, k) => k ? frameCount(k + 1) / 70 - OFFSET : 0);
 const frameAt = t => { let lo = 1, hi = LAST; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (shownFrom[m] <= t) lo = m; else hi = m - 1; } return lo; };   // the capture starts at 1.6 s: frame 1 stands before it
 const now = () => performance.now() / 1000, fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -58,9 +60,9 @@ function seek(t) { base = Math.max(0, Math.min(DUR - 0.01, t)); settling = true;
 // ---- pictures ----
 const queue = new Map(), image = ctx.createImageData(512, 256);   // computed, not yet due: at most AHEAD frames
 let ready = false, jump = 0, asked = '', shown = -1, shownJump = -1, ms = 0; // for tools/fftest.mjs: frames that were the current one at a display refresh, shown at that refresh, shown after it (a later one was current by then)
-let lastDue = -1; const stats = { due: 0, onTime: 0, late: 0 };
-const WORKERS = +(new URLSearchParams(location.search).get('workers') || 2); let waiting = WORKERS;
-const workers = Array.from({ length: WORKERS }, (_, i) => new Worker(`js/worker.js?of=${i}/${WORKERS}`, { type: 'module' }));
+let lastDue = -1; const stats = { due: 0, onTime: 0, late: 0, refreshes: 0, behind: 0 };   // behind: frames between the current one and the one on the screen, summed over the refreshes
+const WORKERS = +(query.get('workers') || (smooth ? 3 : 2)); let waiting = WORKERS;
+const workers = Array.from({ length: WORKERS }, (_, i) => new Worker(`js/worker.js?of=${i}/${WORKERS}${smooth ? '&fps=' + rate : ''}`, { type: 'module' }));
 for (const w of workers) { w.onerror = e => console.error('port worker', e.message); w.onmessage = received; }
 function received(e) {
   const m = e.data; if (m.ready) { if (--waiting) return; ready = true; $('go').textContent = 'Click or press Space to start (sound on)'; ask(); window.demoReady = true; return; }
@@ -70,6 +72,7 @@ const ask = () => { if (!ready) return; const from = frameAt(clock()), to = Math
 function draw() {
   const k = frameAt(clock()); if (playing && k !== lastDue) { stats.due++; lastDue = k; }
   let best = -1; for (const q of queue.keys()) if (q <= k && q > best) best = q;
+  if (playing) { stats.refreshes++; stats.behind += k - Math.max(best, shown); }
   if (best < 0) return;
   image.data.set(new Uint8ClampedArray(queue.get(best))); ctx.putImageData(image, 0, 0); present();
   if (playing) { if (best === k) stats.onTime++; else stats.late++; }
@@ -95,5 +98,5 @@ function loop() {
 window.seekTo = seek; window.shown = () => shownJump === jump ? shown : -1; window.frameNow = () => frameAt(clock()); window.wantFrame = frameAt; window.clockNow = clock; window.stats = stats;
 window.clockSource = () => !playing ? 'paused' : anchor ? 'music' : wall !== null ? 'wall' : 'waiting';
 window.musicAt = () => cp && { pos: cp.getCurrentTime(), order: cp.order, row: cp.row };
-const q0 = new URLSearchParams(location.search).get('t'); if (q0 !== null) base = Math.max(0, Math.min(DUR - 0.01, +q0 || 0));
+const q0 = query.get('t'); if (q0 !== null) base = Math.max(0, Math.min(DUR - 0.01, +q0 || 0));
 loop();

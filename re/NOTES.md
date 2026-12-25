@@ -609,3 +609,39 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
 - One worker in Firefox was too slow for slots 4 and 8 while other jobs ran (about twice node's time); two keep up.
 - Checks after the move: port_par 5818/5818, timing 0, golden 0; seektest 746/746 and 5818/5818; tunnel (to 4900), rings, glenz (1290-1330), warp, cloth (2544-2600), tracks (3338-3380), thingie (every 40th
   frame) and amokk checks 0 differing from `re/oracle/recompile`; fftest all passed.
+
+## Session 29 (2026-12-25): what moves per frame, a 70 pictures/s mode, cues from the XM
+- **Frame limiter**: the flip 0x1d3d0 blanks the border, then spins at 0x1d450 until 0x10bc8c differs from its value at the last flip, i.e. until the timer callback 0x1d560 has
+  run at least once. MIDAS timer: 70 Hz (rate 70000 at 0x10c9a8, PIT divisor 17045 later); its three callbacks: 0x1db40 counts (0x10c9a0), 0x1db80 -> 0x1d560. The ISR 0x4e568 has a
+  retrace wait (port 0x3da) but its flag 0x17f9138 is 0 in the snapshot, and the blit has none. So: at most one picture per tick, 70/s, whatever the monitor does; slower PC = fewer.
+- **What advances how** (read in the port's code, which is exact; per tick = function of the count or multiplied by the time since the last frame):
+
+  | slot | captured pictures/s (ticks each) | per tick / cue | per picture |
+  |---|---|---|---|
+  | 0 sun | 17.3 (4.05) | everything | disc scale is the previous picture's (lag of one picture); radii of points off screen keep the last picture's |
+  | 1 purple, 2 warp, 3 glenz, 4 amokk, 6 blob, 12 slidein | 39.3, 22.7, 28.9, 33.7, 24.7, 42.5 | everything | nothing |
+  | 5 thingie | 33.1 | everything | at cue 0xf0a the turn restarts from the last picture's orientation |
+  | 7 cloth | 31.6 (2.22) | scroll 9 columns per 1/100 s | background loop (10 pictures), cloth drift, zoom return (+300), scroll push (decays by 1 a picture) |
+  | 8 soejler | 44.7 | everything | nothing (a few gaps show the previous picture) |
+  | 9 rings | 34.3 | speeds * dt | nothing |
+  | 10 hair | 45.1 | dt in the springs (Euler) and spins | step size only: spins end at 9.237 / 1.474 at 70/s, 9.214 / 1.497 captured |
+  | 11 tunnel | 15.1 (4.65) | flight | one smear per picture; the position is truncated each picture (loses up to 1 unit) |
+
+  Slot 7 replayed at other rates (follow only): 70/s: background 7.0 loops/s, extra scroll 6989; 35/s: 3.5, 8538; captured: 3.2, 9814; 10/s: 1.0, 9926. More pictures = *less* extra scroll,
+  since the pushes come per music row and decay per picture. Slot 11: flight 24465 at 70/s, 25183 at 35/s, 25539 captured, 25678 at 10/s.
+  These rates come from the emulator's instruction budget, not from a PC. For slots 7 and 11 no rate is "the" original's.
+- **Smooth mode** `?fps=70` (`timeline.js useRate`): one picture per tick, slots 7 and 11 on their captured ticks. Reference: `re/oracle/rate_ref.mjs`, the recompile with that schedule,
+  one uninterrupted run (core.mjs with suspend off needs no resume chains), 11281 pictures, 327 s; the program left the script by itself after the last one. `tools/rate_test.mjs`: hash, part and clock per picture.
+  Slot 8's gap frames differ there: 24 of 716 (list by the noise test), each needs one picture before it. The default schedule and its pictures are unchanged.
+  In the player it uses three workers and aims at the frame that will be current when the picture is ready (`worker.js lead`).
+- **Cues from the XM**: speed 4, 125 BPM, 80 ms per row = 5.6 ticks; order 10 has E60/E62 on rows 0/1 (rows 0-1 three times), order 14 D00 on row 19 (its second D00 on row 31 is never reached).
+  count = ceil(5.6 * rows + f) with f in (5.6, 5.8] gives all 873 measured cues; f is the start of the music against the counter, captured.
+- **Part starts**: the start time is the clock of the frame that sees the end position (0x1d670 stores the current clock, not the ring's time), so it belongs to the schedule: computed now. The rule "a cue on
+  the frame's own count arrives a frame later" of Sessions 23-24 is the comparison of ST0 (64-bit) with a double rounded up; it does not hold when count % 7 = 0 (exact quotient) nor at 24-bit precision.
+- **Random values**: slot 5 seeds with time() ^ 0xbde2a4, slot 9 with time() ^ 0x5ddfd14. Both captured values follow from time() = 0x33451770 = 1997-04-04 15:00 UTC, the fixed date in `re/emucore.py`.
+- **Slot 0 start state**: the only radius left (111.903, the centre) is exactly 255 * the scale of step 47 (counts 110-111); frame 0 is step 49 (115-116). Its scale is not reproduced: 0.41897821 at 24 bits,
+  0.41897927 in doubles, 0.41897792 in the snapshot. The point coordinates in the snapshot fit a camera distance computed in doubles (5836 of 18432 then still differ, against 18415), so frame 0
+  ran at mixed precision in the emulator; kept as a captured number, because 35 pixels of frame 1 depend on it.
+- **Speed**: `fpu64.js` takes powers of two from a table and steps doubles without BigInt (32,000,080 random results equal to the old version); `drawPerspective` finds the pixels of its 8 rows first and
+  skips empty blocks. Slot 11's first 120 frames in node: 44.6 -> 36.9 ms/frame (load average 3.4-3.8, one run each).
+

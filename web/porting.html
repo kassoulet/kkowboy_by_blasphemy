@@ -84,7 +84,8 @@ case 0x498fd:/*shr eax,0x7*/ a_=(eax);t=(a_&gt;&gt;&gt;7)|0;eax=(t)|0;</code></p
 <li>The golden is flip-locked (section 3): exact for that tick schedule, not a record of real-PC timing.</li>
 <li>The double-double libm agrees with glibc except on rare inputs; none of the demo's frames hit one.</li>
 <li>The sound comes from libopenmpt, not from the MIDAS player, so the audio is not bit-exact. It was not compared, and nobody has listened to it against the original.</li>
-<li>A few start values are the captured run's: the state of the first part at frame 0 (the capture starts in the middle of it), the random numbers of two parts, and the tick counts of the music cues.</li>
+<li>A few values are the captured run's: how many timer ticks each frame took, the tick at which the music starts, one number of the first part's state at frame 0 (the capture starts in the middle of it), and the time of day that seeds the random numbers of two parts. The times of all music cues are computed from the module.</li>
+<li>The original shows one picture per 70 Hz tick on a fast PC, fewer on a slow one; the player shows the captured run's 30 a second on average. <a href="index.html?fps=70">?fps=70</a> draws one per tick, except in the two parts that move by a fixed amount per picture (the cloth and the tunnel), which would move at another speed. These pictures were compared with the recompiled original, not with an emulator capture.</li>
 <li>Only the DOS executable is ported; the Windows build and the command-line options (hicolor, buffering modes) are not.</li>
 </ul>
 

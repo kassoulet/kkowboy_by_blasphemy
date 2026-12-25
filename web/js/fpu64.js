@@ -8,9 +8,11 @@
 // Rounding modes: 0 nearest even, 1 down, 2 up, 3 toward zero.
 import { sin as ddSin, cos as ddCos, atan2 as ddAtan2, log as ddLog, pow2 as ddPow2 } from './libm.js';
 const F = Math.fround;
-const d64 = new Float64Array(1), u32 = new Uint32Array(d64.buffer), b64 = new BigInt64Array(d64.buffer);
+const d64 = new Float64Array(1), u32 = new Uint32Array(d64.buffer);
 const f32 = new Float32Array(1), i32 = new Uint32Array(f32.buffer);
 const SPLIT = 134217729;
+// by the exponent bits of a double: the 64-bit ulp, 1/2048 of the double's own, and its inverse (Infinity where it does not exist)
+const GRID = Float64Array.from({ length: 2048 }, (_, e) => 2 ** (e - 1086)), PER = GRID.map(x => 1 / x);
 
 export const ext = (h, l = 0) => ({ h, l });
 
@@ -19,8 +21,7 @@ export function round64(h, l, rc) {
   if (l === 0 || h !== h || !isFinite(h)) return { h, l: 0 };
   const s = h + l; l -= s - h; h = s;
   if (l === 0 || h === 0 || !isFinite(h)) return { h, l: 0 };
-  d64[0] = h; const e = (u32[1] >>> 20) & 0x7ff, grid = 2 ** (e - 1086);   // 1/2048 of h's double ulp = the 64-bit ulp
-  const q = l / grid;
+  d64[0] = h; const e = (u32[1] >>> 20) & 0x7ff, grid = GRID[e], q = e > 64 ? l * PER[e] : l / grid;
   const n = rc === 2 ? Math.ceil(q) : rc === 1 ? Math.floor(q) : rc === 3 ? (h > 0 ? Math.floor(q) : Math.ceil(q))
     : (Math.abs(q - Math.trunc(q)) === 0.5 ? 2 * Math.round(q / 2) : Math.round(q));
   const lo = n * grid; if (lo === 0) return { h, l: 0 };
@@ -76,7 +77,7 @@ export function toF64(a, rc) {
   const s = Math.sign(a.l), pos = p > 0;
   const up = rc === 2 ? s > 0 : rc === 3 ? (!pos && s > 0) : false, dn = rc === 1 ? s < 0 : rc === 3 ? (pos && s < 0) : false;
   if (!up && !dn) return p;
-  d64[0] = p; b64[0] += (up === pos) ? 1n : -1n; return d64[0];
+  d64[0] = p; if (up === pos) { u32[0]++; if (u32[0] === 0) u32[1]++; } else if (u32[0]-- === 0) u32[1]--; return d64[0];
 }
 // integer rounding of the exact value by rc (frndint result, fist/fistp source)
 export function roundInt(a, rc) {

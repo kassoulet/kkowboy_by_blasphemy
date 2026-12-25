@@ -5,7 +5,7 @@ import { createOracle } from '../re/oracle/oracle.mjs';
 import { loadAssets } from './assets.mjs';
 import * as R from '../web/js/scenes/rings.js';
 import { drawLineAdditive } from '../web/js/line.js';
-import { SCRIPT, clock64, frameCount } from '../web/js/timeline.js';
+import { SCRIPT, startCounts, clock64, frameCount } from '../web/js/timeline.js';
 const FRAMES = process.argv.slice(2).map(Number); if (!FRAMES.length) FRAMES.push(3796, 3797, 3900, 4100);
 const S = SCRIPT[9], scene = new R.RingsScene((await loadAssets()).spirals), o = createOracle(), ind = o.R.H.ind, copy = new Uint32Array(512 * 256), done = new Set(), bad = {};
 let list = null, at = 0, mode = 0, draws = 0; const KIND = { 0x26400: 'tube', 0x45030: 'cylinder', 0x45900: 'ring' };
@@ -18,7 +18,7 @@ o.R.H.ind = a => {
   ind(a); for (let i = 0; i < 131072; i++) if ((copy[i] ^ heap[i]) & 0xffffff) n++;
   if (mine !== kind || n) { const w = mine !== kind ? 'order' : kind; bad[w] = (bad[w] || 0) + 1; if (bad[w] < 4) console.log(o.k + 1, 'draw', at - 1, kind, 'port', mine, n, 'pixels', JSON.stringify(d)); }
 };
-scene.setup(clock64(S.startCount)); o.goto(3795);
+scene.setup(clock64(startCounts[S.slot])); o.goto(3795);
 for (let k = 3796; k <= Math.max(...FRAMES); k++) {
   const c = frameCount(k), t = k === 3796 ? c * 100 / 70 : clock64(c);
   for (const pos of Object.keys(S.events).map(Number)) if (S.events[pos] < c && !done.has(pos)) { done.add(pos); scene.event(pos, clock64(S.events[pos])); }

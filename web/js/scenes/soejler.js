@@ -1,6 +1,7 @@
 // scenes/soejler.js - script slot 8 (render 0x1eb10, frames 3338-3795): soejler.3ds, pillars, two rings and three mirrors seen by
 // the file's own camera. Two depth-sorted passes over one 512x256 surface: first the ceiling and floor (tag01, gulv01), then the rest.
 // x87: the whole slot runs at 64-bit precision, round up (CW 0xb3f, left by the previous parts' face drawers).
+import { smooth } from '../timeline.js';
 import * as E from '../fpu64.js';
 import * as X53 from '../fpu53.js';
 import { multiply } from '../three/matrix64.js';
@@ -133,7 +134,7 @@ export function mipLevel({ sp, uv }) {
 // perspective-correct mapper 0x47420: w, u*w and v*w are planes over the screen; u and v are exact at the corners of blocks 8 pixels
 // wide (8 rows high, fewer at an edge's end) and bilinear inside, stepped in 32.32 fixed point. Small polygons (area < 4) go to the
 // affine mapper 0x46210.
-const EIGHTH = r(0.125), ONE = r(1), WIDTH = 512;
+const EIGHTH = r(0.125), ONE = r(1), WIDTH = 512, from = new Int32Array(8), to = new Int32Array(8);
 export function drawPerspective(surface, pitch, d, tex, level) {
   const { sp } = d, n = sp.length / 2, X = i => sp[2 * i], Y = i => sp[2 * i + 1], P = d.plane || perspective(d), { mask, offset } = level, unit = 2 ** (32 - level.level);
   let area = 0, best = -1, at = 0;   // the three consecutive points with the largest triangle
@@ -158,8 +159,12 @@ export function drawPerspective(surface, pitch, d, tex, level) {
     const h = Math.min(L.rows, R.rows, 8), lEnd = f(add(mul(r(h), r(L.slope)), r(L.x))), rEnd = f(add(mul(r(h), r(R.slope)), r(R.x)));
     const lMin = Math.ceil(L.slope <= 0 ? lEnd : L.x), lMax = Math.ceil(L.slope <= 0 ? L.x : lEnd), rMax = Math.ceil(R.slope >= 0 ? rEnd : R.x), rMin = Math.ceil(R.slope >= 0 ? R.x : rEnd);
     const end = Math.min(rMax + 1, WIDTH), Y0 = r(y), Y8 = r(y + 8);
+    for (let k = 0, xl = L.x, xr = R.x; k < h; k++) { from[k] = Math.ceil(xl); to[k] = Math.ceil(xr); xl = f(add(r(xl), r(L.slope))); xr = f(add(r(xr), r(R.slope))); }   // the pixels of each row
     const wy0 = mul(Y0, wy), uy0 = r(f(mul(Y0, uy))), vy0 = mul(Y0, vy), wy8 = r(f(mul(Y8, wy))), uy8 = r(f(mul(Y8, uy))), vy8 = r(f(mul(Y8, vy)));
     for (let bx = Math.max(lMin, 0) & ~7; bx < end; bx += 8) {
+      const inside = bx > lMax && bx + 8 < rMin; let rows = h;   // up to the last row with a pixel in this block; blocks do not depend on each other
+      if (!inside) while (rows && Math.min(bx + 8, to[rows - 1]) <= Math.max(bx, from[rows - 1])) rows--;
+      if (!rows) continue;
       const X0 = r(bx), X8 = r(bx + 8), over = (p, q) => r(f(mul(p, q)));
       const wA = add(mul(X0, wx), w0), uA = add(mul(X0, ux), u0), vA = add(mul(X0, vx), v0);
       const wB = add(w0, r(f(mul(X8, wx)))), uB = add(u0, r(f(mul(X8, ux)))), vB = add(v0, r(f(mul(X8, vx))));
@@ -169,11 +174,11 @@ export function drawPerspective(surface, pitch, d, tex, level) {
       const i01 = E.div(ONE, add(wA, wy8), RC), u01 = over(add(uA, uy8), i01), v01 = over(add(vA, vy8), i01);
       const i11 = E.div(ONE, add(wBf, wy8), RC), u11 = mul(add(uBf, uy8), i11), v11 = mul(add(vBf, vy8), i11);
       const eighth = (p, q) => f(mul(E.sub(p, q, RC), EIGHTH));
-      let du = eighth(u10, u00), dv = eighth(v10, v00), u = f(u00), v = f(v00), xl = L.x, xr = R.x;
+      let du = eighth(u10, u00), dv = eighth(v10, v00), u = f(u00), v = f(v00);
       const duy = r(eighth(u01, u00)), dvy = r(eighth(v01, v00)), twist = (p, q, d0) => r(f(mul(E.sub(mul(E.sub(p, q, RC), EIGHTH), r(d0), RC), EIGHTH)));
-      const duu = twist(u11, u01, du), dvv = twist(v11, v01, dv), [duI, duF] = fx(r(du)), [dvI, dvF] = fx(r(dv)), inside = bx > lMax && bx + 8 < rMin;
-      for (let k = 0, row = y * pitch + bx; k < h; k++, row += pitch) {
-        const lead = inside ? 0 : Math.max(0, Math.ceil(xl) - bx), count = inside ? 8 : 8 - lead - Math.max(0, bx + 8 - Math.ceil(xr));
+      const duu = twist(u11, u01, du), dvv = twist(v11, v01, dv), [duI, duF] = fx(r(du)), [dvI, dvF] = fx(r(dv));
+      for (let k = 0, row = y * pitch + bx; k < rows; k++, row += pitch) {
+        const lead = inside ? 0 : Math.max(0, from[k] - bx), count = inside ? 8 : 8 - lead - Math.max(0, bx + 8 - to[k]);
         if (count > 0) {
           let [uI, uF] = fx(inside ? r(u) : add(mul(r(lead), r(du)), r(u))), [vI, vF] = fx(inside ? r(v) : r(f(add(mul(r(lead), r(dv)), r(v)))));
           for (let p = row + lead, q = p + count; p < q; p++) {
@@ -182,7 +187,7 @@ export function drawPerspective(surface, pitch, d, tex, level) {
             vF += dvF; vI += dvI; if (vF >= 4294967296) { vF -= 4294967296; vI++; } vI &= 255;
           }
         }
-        xl = f(add(r(xl), r(L.slope))); xr = f(add(r(xr), r(R.slope)));
+        if (k + 1 === rows) break;
         u = f(add(r(u), duy)); v = f(add(r(v), dvy)); du = f(add(r(du), duu)); dv = f(add(r(dv), dvv));
       }
     }
@@ -195,8 +200,9 @@ const packed = Q => Uint32Array.from({ length: 256 }, (_, i) => Q[3 * i] << 16 |
 const GREY_BLUE = ['rundtom02', 'tag01', 'gulv01'];
 // frames of the part (from 0) in which such a gap shows the frame before (measured, tools/seektest.mjs)
 const GAPS = new Set([4, 57, 114, 127, 140, 147, 163, 173, 185, 230, 250, 266]);
+const GAPS_SMOOTH = new Set([7, 27, 89, 173, 183, 190, 205, 208, 228, 240, 259, 261, 270, 289, 290, 302, 309, 345, 377, 386, 410, 436, 467, 656]);   // the same in the smooth mode (tools/rate_test.mjs)
 export class SoejlerScene {
-  static warmUp(n) { return GAPS.has(n) ? 1 : 0; }   // how many frames before frame n have to be drawn for its picture to be right
+  static warmUp(n) { return (smooth ? GAPS_SMOOTH : GAPS).has(n) ? 1 : 0; }   // how many frames before frame n have to be drawn for its picture to be right
   // bytes: soejler.3ds; pillar, mirror (tuntex2r.png, tuntex3r.png), environment (stefenv.png), overlay (pillds4.png): decoded PNGs
   constructor(bytes, pillar, mirror, environment, overlay) {
     this.geometry = new SoejlerGeometry(bytes); this.overlay = overlay;

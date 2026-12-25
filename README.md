@@ -48,7 +48,7 @@ port is rendered chained from golden frame 1, state carried across parts). Scene
 | 11 | 4840-5148 | flight through a winding textured tube smeared out from the vanishing point, credits pictures (`scenes/tunnel.js`) | **exact 309/309** |
 | 12 | 5149-5818 | the tubes of slidein.3ds fly together over the end picture and fade (`scenes/slidein.js`) | **exact 670/670** |
 
-Check: `sh tools/capped.sh node tools/port_par.mjs` (164 s on a busy machine; `capped.sh` limits the memory): every frame 1-5818 equals the oracle's 512x256
+Check: `sh tools/capped.sh node tools/port_par.mjs` (104 s with four processes on 2026-12-25, before that 164 s on a busy machine; `capped.sh` limits the memory): every frame 1-5818 equals the oracle's 512x256
 frame, the oracle equals the golden on frames 3-5818, and which part renders and the clock it gets equal the oracle's render call on all
 5818 frames. It cuts the run at slot starts: slots 0-2 run chained from frame 1, slots 3 to 10 and 12 each start on a surface filled with
 noise, which shows they carry nothing over; slot 11 runs behind slot 10, whose last picture, 69 rows lower,
@@ -78,14 +78,23 @@ point records, surface: 0 differing on all 309 frames); slots 10 and 12 have no 
 Slot 3's x87 state is part of the port: the load-time precalc runs at CW 0x37f (double precision, `fpu53.js`), frame 1290 starts at the
 captured CW 0 (24-bit), and from its first face drawer on (fldcw 0xb3f) the demo runs at 64-bit precision rounding up, except inside
 0x3d000 (finit: round to nearest) until the next drawer; the demo clock itself switches to the 64-bit round-up computation
-(`timeline.js clock64`). Music cues whose tick count is exactly a frame's start count reach the part on the next frame (first seen on two
-slot 3 cues, then confirmed on the 510 cues of slots 6 and 7; the rule is measured on the oracle, not derived from the main loop).
+(`timeline.js clock64`). A music cue whose tick count is exactly a
+frame's start count reaches the part on the next frame in that mode, unless count * 100 / 70 is a whole number: the main loop (0x1d670) compares the unrounded clock with a stored
+double that was rounded up (`timeline.js reached`).
 
 What is not exact / not checked: the recorded tick schedule gives frame 5552 no tick, where the demo would wait: port and recompile both count one there;
-slot 12's second pass (brightness times a value that stays 0) is left out because it draws nothing; frames 1-2 match the oracle but not the golden (known golden artefact, above); the slot-0 state at golden
-frame 0 (the capture starts mid-scene: radius scale + 9216 point radii) is data from the snapshot (`web/js/data/intro_state.js`); the
-script's tick counts (part starts, music cues) are measured on the oracle, not yet derived from the XM; the three start offsets of
-slot 5's text columns come from a generator the demo seeds with the clock at load, so they are the captured run's values, and so are slot 9's ring angles (its random seed); slot 3's frustum clipper (0x3c3e3) is checked only through the final pixels.
+slot 12's second pass (brightness times a value that stays 0) is left out because it draws nothing; frames 1-2 match the oracle but not the golden (known golden artefact, above); slot 3's frustum clipper (0x3c3e3) is checked only through the final pixels.
+
+**Taken from the captured run / computed** (2026-12-25, NOTES Session 29):
+
+| value | now |
+|---|---|
+| times of the music cues | computed from `KKOWBOY.XM` (80 ms rows, the pattern loop in order 10, the break in order 14); all 873 as in the recompile. One constant is captured: the ticks between the counter's zero and the first row |
+| start time and first frame of each part | computed: the frame that sees the end position of the part before, as in the main loop |
+| slot 5's text offsets, slot 9's rings | computed by the demo's generator from the time of day, which is the emulator's fixed date (4 April 1997, 15:00 UTC); another start of the original gives others |
+| slot 0's state at frame 0 | the radii are computed from two tick counts; the disc scale is captured: computed it is 7e-7 larger, which changes 35 pixels of frame 1 by one level |
+| ticks per frame (`web/js/data/ticks.js`) | captured. It depends on the speed of the machine, so it cannot be derived from the demo |
+
 Scenes 0-2 run with the x87 control word the emulator left (0 = 24-bit precision), which degrades the
 magic-number tricks: the logo blender's background terms (slot 0), and the curve plotter's fixed-point conversion, which sends every
 splat of the curves of slots 1 and 2 to the top-left 2x2 pixels, and the slot 2 warp's bilinear blend keeps only the green channel (only pixel (1,1) survives the flip's border). The port reproduces the
@@ -99,6 +108,16 @@ golden, so it shows these artefacts too (a real PC would show the curve and blen
   derived: the tick counts per frame are the recorded schedule of the emulated run (`web/js/data/ticks.js`), 1 to 5 ticks per frame, not a fixed rate.
 - **Live drawing**: two workers take turns, at most 4 frames ahead of the clock (slot 11 is drawn by one of them, since its picture feeds the next). A frame that would come too late is not
   drawn, only its state is followed, so what is on the screen is always an exact frame.
+- **Frame rate**: the original draws one picture, then waits (0x1d450) for at least one tick of its 70 Hz timer, without waiting for the screen's retrace: a fast PC shows 70 pictures a
+  second, a slow one fewer. The player shows the captured run's schedule (29.7 pictures/s over the demo). Pictures per second in it: slots 0-12:
+  17.3, 39.3, 22.7, 28.9, 33.7, 33.1, 24.7, 31.6, 44.7, 34.3, 45.1, 15.1, 42.5. Positions follow the clock in all parts but two, so they have the original's speed on any PC. The two:
+  slot 7 (background loop, cloth drift and scroll pushes go per picture: at 70 pictures/s the background would run 7.0 loops/s, here 3.2, and the text would get 6989 columns of extra scroll, here 9814)
+  and slot 11 (one smear per picture, 70 or 15 a second; the camera loses the fraction of a step per picture: 24465 units of flight at 70, 25539 here). There is no "right" speed for these two, it is the PC's.
+- **Smooth mode** (`?fps=70`, an option; any other value gives the normal player): one picture per tick, except in slots 7 and 11, which keep the captured schedule and so their speed. 11281 pictures
+  instead of 5818. `node re/oracle/rate_ref.mjs REF 70` runs the recompile on that schedule (327 s), `node tools/rate_test.mjs REF` compares: 11281/11281 pictures equal, part and clock too (92 s, three processes). There is no emulator capture at this rate,
+  only the recompile. In headless Firefox at 61 refreshes/s and a load average of 3.4 (`node tools/fftest.mjs --fps 70`): 41-53 pictures/s, on average under one
+  frame behind the music, pictures that would come too late are skipped; 35/35 seeks with 0 differing bytes, longest 4.1 s. One check failed there: slot 11 straight after a jump into it was 8 frames behind
+  in a 6 s stretch (it has to draw every picture; before the speed-up below)
 - **Seek**: `Demo.aim(k)` goes to the start of the part and follows its state without drawing (`follow` in slots 0, 3, 5, 7, 9, 10, 11; the other parts are functions of time and cues). No
   snapshots of the original are used. Slot 8 shows pixels of the previous frame in 12 frames (gaps between polygons), so that one is drawn too; slot 11 needs up to 56 frames drawn
   before the target. These numbers are measured on this schedule, not derived.
@@ -110,6 +129,10 @@ golden, so it shows these artefacts too (a real PC would show the curve and blen
   |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
   | ms/frame, one thread | 3.5 | 6.8 | 11.7 | 11.1 | 21.9 | 17.5 | 7.3 | 3.1 | 17.1 | 12.0 | 8.5 | 31.4 | 9.4 |
   | budget | 57.8 | 25.4 | 44.1 | 34.6 | 29.6 | 30.2 | 40.5 | 31.7 | 22.4 | 29.1 | 22.2 | 66.4 | 23.5 |
+
+  The table is from before 2026-12-25; since then the shared x87 model and the perspective mapper (slots 8 and 11) are faster: slot 11 in node, first 120 frames, 44.6 -> 36.9 ms (one run each).
+  In Firefox with other jobs running (load average 4-5), the version before and this one, pictures shown at the refresh they were due: slot 4 15 of 203 -> 201 of 203; slot 8 36 of 245 -> 201 of 244;
+  slot 10 246 of 251 -> 234 of 249; slot 11 0 of 86 -> 85 of 85 (one run each, the load was not the same).
 
 - **Browser test** (`node tools/fftest.mjs`, headless snap Firefox): all checks passed on 2026-12-24, load average 1.7. No console error; 60/60 loads followed by Play start (separate run); in seven stretches of
   4.5-8 s, one or more in slots 0, 4, 8, 10, 11 and 12, every frame that was current at a display refresh (61/s) was shown at that refresh, 1535 of 1535. The schedule has frames one 14 ms tick

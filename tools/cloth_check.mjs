@@ -3,10 +3,10 @@
 import { createOracle } from '../re/oracle/oracle.mjs';
 import { loadAssets } from './assets.mjs';
 import { ClothScene } from '../web/js/scenes/cloth.js';
-import { SCRIPT, clock64, frameCount } from '../web/js/timeline.js';
+import { SCRIPT, startCounts, clock64, frameCount } from '../web/js/timeline.js';
 const FIRST = +(process.argv[2] || 2544), LAST = +(process.argv[3] || 3337), S = SCRIPT[7], A = await loadAssets(), done = new Set();
 const c = new ClothScene(A.abc, A.font, A.topleft, A.botleft, A.right), o = createOracle(), surface = new Uint32Array(512 * 256), bad = {}; let shown = 0, n = 0;
-c.setup(clock64(S.startCount)); o.goto(FIRST - 1);
+c.setup(clock64(startCounts[S.slot])); o.goto(FIRST - 1);
 for (let k = 2544; k <= LAST; k++) {
   const cnt = frameCount(k);
   for (const pos of Object.keys(S.events)) if (S.events[pos] < cnt && !done.has(pos)) { done.add(pos); c.event(+pos); }

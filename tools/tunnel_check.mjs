@@ -4,8 +4,8 @@ import { createOracle } from '../re/oracle/oracle.mjs';
 import { loadAssets } from './assets.mjs';
 import { TunnelScene } from '../web/js/scenes/tunnel.js';
 import { clearBorder } from '../web/js/surface.js';
-import { SCRIPT, clock64, frameCount } from '../web/js/timeline.js';
-const LAST = +(process.argv[2] || 5148), a = await loadAssets(), p = new TunnelScene(a.indi, a.credits), o = createOracle(); p.setup(clock64(SCRIPT[11].startCount)); o.goto(4839);
+import { SCRIPT, startCounts, clock64, frameCount } from '../web/js/timeline.js';
+const LAST = +(process.argv[2] || 5148), a = await loadAssets(), p = new TunnelScene(a.indi, a.credits), o = createOracle(); p.setup(clock64(startCounts[11])); o.goto(4839);
 const screen = (at = 0x1718ec0) => new Uint32Array(o.R.m8.buffer, o.R.m8.byteOffset + at, 512 * 256), surface = Uint32Array.from(screen(0x173b6c0)),   // = slot 10's
   bad = { mesh: 0, path: 0, sort: 0, points: 0, surface: 0 };
 p.mesh.points.forEach((v, i) => { if (v !== o.rdf32(0x5f17e8 + 4 * i)) bad.mesh++; });

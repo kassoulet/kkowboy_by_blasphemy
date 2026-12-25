@@ -12,9 +12,8 @@ const W = 512, H = 256, GRID = 96, NPOINTS = GRID * GRID;
 const F = Math.fround;
 
 export class SunScene {
-  // rast: Uint8Array(512*256) = RAST.PNG grey levels; start: {scale, radius: Float32Array(9216)} = the state the scene
-  // carries between frames (see data/intro_state.js: the golden starts in the middle of this scene)
-  constructor(rast, logo, start) {
+  // rast: Uint8Array(512*256) = RAST.PNG grey levels
+  constructor(rast, logo) {
     this.rast = rast; this.logo = logo;   // logo: makeSprite(KKLOGOO.PNG)
     this.pic = new Uint8Array(W * H + W + 1);   // 8-bit picture (0x7aea60), + slack for the read past the end by the palette pass
     this.palette = new Uint32Array(256);         // grey ramp (0x9a0154): i -> 0x00iiiiii
@@ -32,8 +31,8 @@ export class SunScene {
       this.gx[n] = (i + -48.01) * 100; this.gy[n] = (j + -48.01) * 100;
     }
     this.sx = new Float32Array(NPOINTS); this.sy = new Float32Array(NPOINTS); this.sz = new Float32Array(NPOINTS);
-    this.radius = Float32Array.from(start.radius);   // kept from frame to frame: points off screen keep their old radius
-    this.scale = F(start.scale);                    // 0x7aea58, radius per grey level, computed at the end of the previous frame
+    this.radius = new Float32Array(NPOINTS);         // kept from frame to frame: points off screen keep their old radius
+    this.scale = 0;                                 // 0x7aea58, radius per grey level, computed at the end of the previous frame
   }
 
   // rotation about z by `angle` as 0x2fff0 builds it: identity * Rx(0) * Ry(0) * Rz(angle), 4x4 float32 row-major

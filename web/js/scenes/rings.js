@@ -10,17 +10,12 @@ import { blendPicture } from './blob.js';
 import { Curves64 } from '../curve64.js';
 import { drawLineAdditive, lineTable } from '../line.js';
 import { multiply, rotateX, rotateY, rotationZ, transform, translate } from '../three/matrix64.js';
+import { CLOCK, Random } from '../random.js';
 let rounding = 0;   // 0 nearest, 2 up: set at the start of setup, event, advance and opacity
 const r = x => E.ext(x), add = (a, b) => E.add(a, b, rounding), sub = (a, b) => E.sub(a, b, rounding), mul = (a, b) => E.mul(a, b, rounding);
 const f64 = x => E.toF64(x, rounding), f32 = x => E.toF32(x, rounding), F = Math.fround;
 
-// Watcom rand() (0x50b98): 15 bits of a linear congruential generator. The part seeds it with time ^ 0x5ddfd14 when it starts: SEED is the
-// captured run's value, another start of the original gives other rings.
-export const SEED = 0x3698ea64;
-export class Random {
-  constructor(seed) { this.state = seed >>> 0; }
-  next() { this.state = (Math.imul(this.state, 0x41c64e6d) + 0x3039) >>> 0; return (this.state >>> 16) & 0x7fff; }
-}
+const SEED = CLOCK ^ 0x5ddfd14;
 
 const RINGS = 20, QUARTER_PI = 0.7853981633974483, FULL = F(3.769911289215088);   // FULL: 1.2 pi, the length a growing ring is measured against
 // ranges of the random values, per unit of rand() (float32 constants 0x101cbc-0x101cd0)
