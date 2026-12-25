@@ -17,7 +17,7 @@ if (!url) {
   await new Promise((ok, ko) => { server.on('error', ko); server.listen(HTTP, '127.0.0.1', ok); }); url = `http://127.0.0.1:${HTTP}/`;
 }
 const prof = path.join(os.homedir(), 'snap/firefox/common/kkowboyf-test'); fs.rmSync(prof, { recursive: true, force: true }); fs.mkdirSync(prof, { recursive: true });
-fs.writeFileSync(path.join(prof, 'user.js'), ['media.autoplay.default", 0', 'media.autoplay.blocking_policy", 0', 'browser.shell.checkDefaultBrowser", false', 'browser.cache.disk.enable", false'].map(x => `user_pref("${x});\n`).join(''));
+fs.writeFileSync(path.join(prof, 'user.js'), ['media.autoplay.default", 0', 'media.volume_scale", "0.0"', 'media.autoplay.blocking_policy", 0', 'browser.shell.checkDefaultBrowser", false', 'browser.cache.disk.enable", false'].map(x => `user_pref("${x});\n`).join(''));
 const ff = spawn('firefox', ['--headless', '--no-remote', '--profile', prof, `--remote-debugging-port=${BIDI}`, '--width=1100', '--height=900'], { stdio: 'ignore', detached: true });
 ff.on('exit', (c, sig) => console.log('firefox exited', c, sig));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
