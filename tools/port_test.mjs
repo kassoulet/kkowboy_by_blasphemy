@@ -2,6 +2,7 @@
 // golden frame 1, next to the recompile oracle (re/oracle), and compare the 512x256 frames FIRST..LAST (the oracle's LFB window,
 // itself exact vs the Unicorn golden re/golden/run4 from frame 3 on; checked here too). The port's timing (which part renders,
 // the clock t passed to render) is checked against the render call the oracle made.
+import './recorded.mjs';
 import { createOracle, openGolden } from '../re/oracle/oracle.mjs';
 import { loadAssets } from './assets.mjs';
 import { Demo } from '../web/js/demo.js';

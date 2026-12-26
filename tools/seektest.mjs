@@ -1,14 +1,14 @@
 // tools/seektest.mjs [RANDOM]: seeking gives the frames of the uninterrupted run. Three processes:
-//   chain  every frame 1-5818 drawn one after the other (the run port_test.mjs compares with the oracle), one hash per frame;
+//   chain  every frame drawn one after the other (the run rate_test.mjs, or with RECORDED=1 port_test.mjs, compares with the recompile), one hash per frame;
 //   noise  the same with the surface filled with noise before every frame outside slot 11 that Demo.aim says needs no other: it must not show;
 //   jump   one Demo object, Demo.aim + step the way the worker uses them: first frames, last frame and middle of every part, RANDOM (default 150)
 //          random frames, in shuffled order, then every frame of slot 11, every third jump preceded by one that is abandoned halfway; then short forward skips.
 import { fork } from 'child_process';
 import { Demo } from '../web/js/demo.js';
-import { LAST, useRate } from '../web/js/timeline.js';
+import { LAST, useRecorded } from '../web/js/timeline.js';
 import { clearBorder } from '../web/js/surface.js';
 import { loadAssets } from './assets.mjs';
-useRate(process.env.FPS);   // FPS=70: the smooth mode
+const recorded = !!process.env.RECORDED; if (recorded) useRecorded();   // RECORDED=1: the emulated run's schedule instead of the native one
 const mode = process.argv[2] === '--run' ? process.argv[3] : null;
 if (mode) {
   const demo = new Demo(await loadAssets()), S = demo.surface, out = [];
@@ -26,7 +26,7 @@ if (mode) {
     const go = (k, stop = Infinity) => { const t = performance.now(), from = demo.aim(k); while (demo.k < k && demo.k < stop) demo.step(demo.k + 1 >= from); if (demo.k === k && demo.drawn === k) out.push([k, hash(), performance.now() - t]); };
     targets.forEach((k, i) => { if (i % 3 === 0) { const q = 1 + random(LAST); go(q, Demo.firstFrame(Demo.slotOf(q)) + random(200) - 1); } go(k); });
     for (let i = 0, a = Demo.firstFrame(11), n = Demo.firstFrame(12) - a; i < n; i++) go(a + i * 100 % n);
-    for (const k of process.env.FPS ? [1, 2500, 4000, 5400, 6900, 7360, 8500, 9000, 9860, 9990, 10100, 11000] : [1, 800, 1500, 2100, 2500, 3000, 4000, 4700, 4838, 4960, 5000, 5110, 5600]) { go(k); for (let i = 0, q = k; i < 12; i++) { q += 1 + random(4); go(q); } }   // dropped frames
+    for (const k of !recorded ? [1, 2500, 4000, 5400, 6900, 7360, 8500, 9000, 9860, 9990, 10100, 11000] : [1, 800, 1500, 2100, 2500, 3000, 4000, 4700, 4838, 4960, 5000, 5110, 5600]) { go(k); for (let i = 0, q = k; i < 12; i++) { q += 1 + random(4); go(q); } }   // dropped frames
   }
   process.send(out, () => process.exit(0));
 } else {

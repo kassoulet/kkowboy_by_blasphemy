@@ -1,5 +1,6 @@
 // tools/cue_check.mjs [LAST]: where timeline.js gets the times of the music positions from. (1) KKOWBOY.XM itself: speed, tempo, rows per pattern, and every effect that
 // changes the order of the rows; (2) the recompile: each (position, time) its timer callback 0x1d560 writes to the ring 0x10bd78, against cueCount(position).
+import './recorded.mjs';
 import fs from 'fs';
 import { createOracle } from '../re/oracle/oracle.mjs';
 import { cueCount } from '../web/js/timeline.js';

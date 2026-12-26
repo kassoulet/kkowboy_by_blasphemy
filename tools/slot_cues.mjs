@@ -1,5 +1,6 @@
 // tools/slot_cues.mjs FIRST LAST EVENTFN: every music position the current part's event(pos, time) (vtable +0x10, address EVENTFN) gets
 // in frames FIRST..LAST, as pos:count, and the frame that got it with that frame's start count.
+import './recorded.mjs';
 import { createOracle } from '../re/oracle/oracle.mjs';
 import * as GEN from '../re/rc/js/kk.gen.mjs';
 import { frameCount } from '../web/js/timeline.js';

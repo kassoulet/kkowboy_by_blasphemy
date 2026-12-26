@@ -3,6 +3,7 @@
 // may leak from one slot to the next). Slot 11 is the exception: it draws over slot 10's last picture, so it runs chained behind slot 10
 // (started on noise its first four frames, 4840-4843, differ). Each process runs port and oracle side by side, compares pixels, part and clock, and the
 // oracle with the golden. `port_test.mjs 1 LAST` is the same check as one uninterrupted chain (slower).
+import './recorded.mjs';
 import { fork } from 'child_process';
 import { Demo } from '../web/js/demo.js';
 import { SCRIPT, frameCount } from '../web/js/timeline.js';

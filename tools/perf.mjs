@@ -1,5 +1,6 @@
 // tools/perf.mjs [LAST]: cost of the readable port alone (no oracle), one chained run from frame 1: ms/frame per part against the time the 70 Hz
 // schedule leaves for a frame, and what a player that starts frame k when it is due would do: `late` = frames finished after the next one is due.
+import './recorded.mjs';
 import os from 'os';
 import { Demo } from '../web/js/demo.js';
 import { frameCount } from '../web/js/timeline.js';

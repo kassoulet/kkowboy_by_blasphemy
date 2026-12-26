@@ -8,7 +8,7 @@
 import * as E from '../fpu64.js';
 import { multiply, rotateX, rotateY, translate } from '../three/matrix64.js';
 import { pow64 } from './glenz.js';
-import { EPS, sum32 } from '../round.js';
+import { EPS, plus32, slopeUp, startUp, sum32 } from '../round.js';
 const r = x => E.ext(x);
 
 // part state: flash amplitude/rate/time (+0x1c, +0x24, +0x14), background picture counter (0x776918), camera height (0x77691c)
@@ -64,7 +64,7 @@ import { load3ds } from '../three/load3ds.js';
 import { localMatrix } from '../three/keyframer.js';
 import { bakeMesh, weld, normals } from '../three/mesh.js';
 import * as X53 from '../fpu53.js';
-import { vertexLengths, breathe, projection, cameraSpace, project, frontFaces, outcode, clipPolygon, drawFlat, depthOf, placeOf, plus32, slopeUp, startUp } from './glenz.js';
+import { vertexLengths, breathe, projection, cameraSpace, project, frontFaces, outcode, clipPolygon, drawFlat, depthOf, placeOf } from './glenz.js';
 const SCALE_X = 0.4140625, SCALE_Y = 0.5520833134651184, DEPTH_SCALE = Math.fround(4096 / 450);
 export const DRAWERS = [0x466f0, 0x45500, 0x483e0];   // Box01, Box02, Box03
 // one outcode per vertex; and the texture coordinates of a list of points, in a row

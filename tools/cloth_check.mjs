@@ -1,5 +1,6 @@
 // tools/cloth_check.mjs FIRST LAST: slot 7's state (web/js/scenes/cloth.js, run from the slot's start) against the oracle's memory after
 // each frame: scroll position, push, angle, nearness, grid heights / depths, projected u / v / shade, text texture.
+import './recorded.mjs';
 import { createOracle } from '../re/oracle/oracle.mjs';
 import { loadAssets } from './assets.mjs';
 import { ClothScene } from '../web/js/scenes/cloth.js';

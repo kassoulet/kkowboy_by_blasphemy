@@ -1,6 +1,7 @@
 // glenz_frame_check.mjs [FIRST LAST]: slot 3 frames drawn by GlenzScene (web/js/scenes/glenz.js) vs the oracle's final frames
 // (512x256, the flip's border blanking applied). The scene's flash/fade state is set from the oracle's part object 0x782ae8 each
 // frame (so this checks the drawing; the replay of that state from the music cues is checked by glenz_check.mjs and port_test).
+import './recorded.mjs';
 import fs from 'fs'; import zlib from 'zlib';
 import { createOracle } from '../re/oracle/oracle.mjs';
 import { readDat } from '../web/js/dat.js';

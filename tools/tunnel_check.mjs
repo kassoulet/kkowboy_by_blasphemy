@@ -1,5 +1,6 @@
 // tools/tunnel_check.mjs [LAST]: slot 11 against the oracle's memory, frames 4840-LAST (default 5148): the tube's tables once, then per frame the
 // position on the path, the sort arrays, every field of the 4400 point records, and the surface.
+import './recorded.mjs';
 import { createOracle } from '../re/oracle/oracle.mjs';
 import { loadAssets } from './assets.mjs';
 import { TunnelScene } from '../web/js/scenes/tunnel.js';

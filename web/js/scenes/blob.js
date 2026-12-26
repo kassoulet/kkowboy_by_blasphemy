@@ -3,6 +3,7 @@
 // drawn as Catmull-Rom curves over kkbback.png, with the kkbtop.png / kkbbot.png captions blended on top.
 // x87: the whole part runs at CW 0xb3f (64-bit precision, round up); it never calls 0x3d000.
 import * as E from '../fpu64.js';
+import { EPS, less32, trunc48, up32 } from '../round.js';
 import { Curves64 } from '../curve64.js';
 import { multiply, rotateX, rotateY, rotationZ, scale, transform, translate } from '../three/matrix64.js';
 import { expandBackground, gradient64, pow64 } from './glenz.js';
@@ -70,7 +71,9 @@ export class BlobScene {
         const p = at(i, j, l); let v = base;
         for (let b = 0; b < balls.length; b++) {
           if (near[b] > 1) continue;
-          const d = f32(add(sq[b][2][l], r(near[b]))); if (d > 1) continue;
+          const s = sq[b][2][l].h + near[b], ds = up32(s, s * EPS), d = ds === ds ? ds : f32(add(sq[b][2][l], r(near[b]))); if (d > 1) continue;
+          const u = 1 - d, u4 = u * u * (u * u), part = (depth * G[p] + 1) * u4, quick = up32(part + v, ((Math.abs(depth * G[p]) + 1) * u4 + Math.abs(v)) * EPS);
+          if (quick === quick) { v = quick; continue; }
           let w = sub(r(1), r(d)); w = mul(w, w); w = mul(w, w);
           v = f32(add(mul(add(mul(r(depth), r(G[p])), r(1)), w), r(v)));
         }
@@ -81,13 +84,17 @@ export class BlobScene {
   // crossing point (x, y, z in grid units) -> screen (0x3ae50 + perspective) and line size 120^2 / z^2
   place(P, M, x, y, z) {
     const q = this.q ||= [0, 0, 0]; transform(M, x, y, z, UP, q);
+    const inv = 1 / q[2], a = 250 * q[0] * inv, b = 250 * q[1] * inv, size = 14400 / (q[2] * q[2]);
+    P.x = up32(a + 256, (Math.abs(a) + 256) * EPS); P.y = up32(128 - b, (Math.abs(b) + 128) * EPS); P.size = up32(size, size * EPS);
+    if (P.x === P.x && P.y === P.y && P.size === P.size) return;
     const iz = E.div(r(1), r(q[2]), UP);
     P.x = f32(add(mul(mul(r(250), r(q[0])), iz), r(256))); P.y = f32(sub(r(128), mul(mul(r(250), r(q[1])), iz)));
     P.size = f32(E.div(r(14400), mul(r(q[2]), r(q[2])), UP));
   }
   // one slice (0x2b210): index(i, j) = field index of corner (i, j), point(i, j) = its position in the grid
   slice(surface, M, index, point) {
-    const F = this.field, pts = this.points, lines = [], cross = (a, b, n) => f32(add(E.div(r(a), sub(r(a), r(b)), UP), r(n)));
+    const F = this.field, pts = this.points, lines = [], cross = (a, b, n) => { const d = Math.abs(a - b), c = a / (a - b), q = up32(c + n, (Math.abs(c) + n) * EPS); return q === q && d > 0 ? q : crossExact(a, b, n); };
+    const crossExact = (a, b, n) => f32(add(E.div(r(a), sub(r(a), r(b)), UP), r(n)));
     for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
       const a = F[index(i, j)], b = F[index(i + 1, j)], c = F[index(i, j + 1)], d = F[index(i + 1, j + 1)], k = 2 * (i * N + j);
       if ((a > 0) !== (b > 0)) this.place(pts[k + 1], M, ...point(cross(a, b, i), j));
@@ -100,11 +107,13 @@ export class BlobScene {
   }
   // curve from P to Q (0x2af00): Catmull-Rom tangents scaled to the chord's length, brightness from size * length
   outline(surface, before, P, Q, after) {
-    const diff = (a, b) => ({ x: f32(sub(r(a.x), r(b.x))), y: f32(sub(r(a.y), r(b.y))) }), norm = v => E.sqrt(add(mul(r(v.y), r(v.y)), mul(r(v.x), r(v.x))), UP);
-    const half = v => ({ x: v.x / 2, y: v.y / 2 }), len = f32(norm(diff(Q, P))); if (len < 1) return;
-    const fit = v => { const k = E.div(r(len), norm(v), UP); return { x: f32(mul(k, r(v.x))), y: f32(mul(k, r(v.y))) }; };
+    const diff = (a, b) => ({ x: less32(a.x, b.x), y: less32(a.y, b.y) }), quick = v => Math.sqrt(v.y * v.y + v.x * v.x), norm = v => E.sqrt(add(mul(r(v.y), r(v.y)), mul(r(v.x), r(v.x))), UP);
+    const half = v => ({ x: v.x / 2, y: v.y / 2 }), chord = diff(Q, P), rough = quick(chord), near = up32(rough, rough * EPS), len = near === near ? near : f32(norm(chord)); if (len < 1) return;
+    const fit = v => {
+      const f = len / quick(v), x = up32(f * v.x, Math.abs(f * v.x) * EPS), y = up32(f * v.y, Math.abs(f * v.y) * EPS); if (x === x && y === y) return { x, y };
+      const k = E.div(r(len), norm(v), UP); return { x: f32(mul(k, r(v.x))), y: f32(mul(k, r(v.y))) }; };
     const t0 = fit(half(diff(Q, before))), t1 = fit(half(diff(after, P)));
-    const level = p => this.curves.log[Math.max(0, Math.min(255, E.roundInt(mul(r(len), r(p.size)), 3)))];
+    const level = p => this.curves.log[Math.min(255, Math.floor(len * p.size))];   // an exact product, never negative
     this.curves.segment(surface, 512, 256, 512, P, t0, level(P), Q, t1, level(Q));
   }
   render(t, surface) {

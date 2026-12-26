@@ -1,21 +1,19 @@
 // worker.js - runs the readable port (demo.js) in real time for the player (../main.js). The player says which frames it can use now
-// ({ from, to }: the frame its clock is at and at most three after it); each one is computed when it is asked
+// ({ from, to }: the frame its clock is at and at most nine after it); each one is computed when it is asked
 // for and sent once. No picture is precomputed or read from a file. A frame that would come too late is not drawn: the demo's state is
 // taken past it (Demo.step(false)), so the pictures after it stay exact.
 // Seek ({ jump: n }): Demo.aim goes to the start of the part the frame is in, or carries on from where it is, and the frames in between are followed
 // without drawing. The work is cut in slices so that a newer request replaces one that is still running.
 import { Demo } from './demo.js';
 import { loadAssets } from './assets.js';
-import { smooth, useRate } from './timeline.js';
 const inflate = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 const query = new URLSearchParams(self.location.search), [me, workers] = query.get('of').split('/').map(Number);   // `of=0/2`: worker 0 of 2, they share the frames (Demo.owner)
-useRate(query.get('fps'));   // the page passes it on in the smooth mode only
 const demo = new Demo(await loadAssets(new Uint8Array(await (await fetch('../assets/kkowboy.dat')).arrayBuffer()), inflate));
 const pause = (() => { const c = new MessageChannel(); let go; c.port1.onmessage = () => go(); return () => new Promise(r => { go = r; c.port2.postMessage(0); }); })();   // lets waiting messages in
 let want = null, wake = null, jump = -1, sent = 0;
-// In the smooth mode a picture can take longer than the frames it is late for: then the worker aims at the frame that will be the current one when it is done (cost
+// A picture can take longer than the frames it is late for: then the worker aims at the frame that will be the current one when it is done (cost
 // = its running mean per picture, in ms). Not in slot 11, which needs every picture
-let cost = 0; const lead = () => smooth && want.jump === jump && want.to > want.from && Demo.slotOf(want.from) !== 11 ? Math.min(want.to - want.from, Math.floor(cost * 70 / 1000)) : 0;
+let cost = 0; const lead = () => want.jump === jump && want.to > want.from && Demo.slotOf(want.from) !== 11 ? Math.min(want.to - want.from, Math.floor(cost * 70 / 1000)) : 0;
 const next = () => { if (!want) return 0; for (let k = want.jump === jump ? Math.max(sent + 1, want.from + lead()) : want.from; k <= want.to; k++) if (Demo.owner(k, workers) === me) return k; return 0; };
 onmessage = e => { want = e.data; if (wake) { wake(); wake = null; } };
 postMessage({ ready: true });

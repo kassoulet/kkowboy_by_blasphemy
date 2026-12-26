@@ -1,6 +1,7 @@
 // tools/rings_all_check.mjs [FRAME ...]: slot 9 draw by draw (tube lines 0x26400, cylinder faces 0x45030, ring faces 0x45900): the port draws each item of
 // its list on one shared copy of the original's surface, taken just before the original's own draw, and the two surfaces are compared after it.
 // The first frame that is given is entered from the start of the slot (state only for the frames before).
+import './recorded.mjs';
 import { createOracle } from '../re/oracle/oracle.mjs';
 import { loadAssets } from './assets.mjs';
 import * as R from '../web/js/scenes/rings.js';

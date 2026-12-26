@@ -4,8 +4,9 @@
 // x87: 64-bit precision; the part's setup and its first frame run at round to nearest (setup resets the FPU), every later frame at round
 // up (CW 0xb3f, loaded by the first face drawer).
 import * as E from '../fpu64.js';
-import { pow64, gradient64, projection, cameraSpace, project, frontFaces, outcode, clipPolygon } from './glenz.js';
-import { gradient, fixed } from './amokk.js';
+import { pow64, gradient64, projection, cameraSpace, project, frontFaces, clipPolygon } from './glenz.js';
+import { fixed, gradient, outcodes } from './amokk.js';
+import { EPS, plus32, slopeUp, startUp, store32 } from '../round.js';
 import { blendPicture } from './blob.js';
 import { Curves64 } from '../curve64.js';
 import { drawLineAdditive, lineTable } from '../line.js';
@@ -80,17 +81,23 @@ export class RingsState {
 // (brightness 220) and once for the curved sides (brightness from the direction they face, `start` = the segment's turn); a cap at each end.
 // Returns { count, positions, brightness, faces: [[a, b, c, d], ...] }; closed (span of a full turn): no caps drawn.
 const STEP = F(0.125663713);
+// sines and cosines as doubles, kept: every segment uses the same angles, multiples of STEP and its own end
+const COSINES = [new Map(), new Map(), new Map()], SINES = [new Map(), new Map(), new Map()];
+const turned = (tables, a, f) => { const T = tables[rounding]; let v = T.get(a); if (v === undefined) { if (T.size > 500) T.clear(); T.set(a, v = f64(f(r(a)))); } return v; };
 export function segmentMesh({ inner, outer, height, span, start, closed }, mode) {
   rounding = mode;
   const P = [], B = [], faces = [];
   if (!(span > 0)) return { count: 0, positions: P, brightness: B, faces };
-  const put = (radius, c, sn, z, b) => { P.push(f32(mul(r(radius), r(c))), f32(mul(r(radius), r(sn))), z); B.push(b); };
+  const times = (a, b) => { const p = a * b, q = store32(p, Math.abs(p) * EPS, mode); return q === q ? q : f32(mul(r(a), r(b))); };
+  const put = (radius, c, sn, z, b) => { P.push(times(radius, c), times(radius, sn), z); B.push(b); };
   const corners = (c, sn, bOuter, bInner) => { put(outer, c, sn, 0, bOuter); put(inner, c, sn, 0, bInner); put(inner, c, sn, height, bInner); put(outer, c, sn, height, bOuter); };
-  const cosine = a => f64(E.cos(r(a))), sine = a => f64(E.sin(r(a))), k = r(127), mid = r(128);
+  const cosine = a => turned(COSINES, a, E.cos), sine = a => turned(SINES, a, E.sin), k = r(127), mid = r(128);
   const first = f32(sub(mid, mul(E.sin(r(start)), k))); corners(1, 0, first, first);
   const limit = add(r(span), r(-0.0001)); let angle = 0;
   const step = () => {
-    const c = cosine(angle), sn = sine(angle), side = mul(E.cos(add(r(angle), r(start))), k);
+    const c = cosine(angle), sn = sine(angle), s = Math.cos(angle + start) * 127, low = store32(128 - s, 1e-12, mode), high = store32(s + 128, 1e-12, mode);   // the sum and the cosine are good to about 1e-14
+    if (low === low && high === high) { corners(c, sn, 220, 220); corners(c, sn, low, high); return; }
+    const side = mul(E.cos(add(r(angle), r(start))), k);
     corners(c, sn, 220, 220); corners(c, sn, f32(sub(mid, side)), f32(add(side, mid)));
   };
   while (limit.h + limit.l > angle) { step(); angle = f32(add(r(angle), r(STEP))); }
@@ -120,15 +127,16 @@ const SCALE_X = 1.21875, SCALE_Y = 2.4375, DEPTH_SCALE = 2;   // 4096 / 2048
 // faces of one mesh (0x3b9f0: transform, back-face test, clipping), given to add(face, screen points, shades, edge mask)
 function meshFaces(mesh, local, VS, mode, add) {
   const cs = cameraSpace(multiply(local, VS, mode), mesh.positions, new Float32Array(3 * mesh.count), mode), sp = project(cs, new Float32Array(2 * mesh.count), 256, 128, 255.5, 127.5, mode);
-  const shaded = !mesh.masks;
+  const shaded = !mesh.masks, codes = outcodes(cs);
   for (const f of shaded ? frontFaces(cs, mesh.faces.flat(), mode) : mesh.faces.keys()) {   // the wire mesh is two-sided
-    const vi = mesh.faces[f], codes = vi.map(v => outcode(cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]));
-    if (codes.reduce((a, b) => a & b)) continue;
+    const vi = mesh.faces[f], [a, b, c, d] = vi, A = codes[a], B = codes[b], C = codes[c], D = codes[d];
+    if (A & B & C & D) continue;
+    if (!(A | B | C | D)) {
+      const y = mesh.brightness; add(f, [sp[2 * a], sp[2 * a + 1], sp[2 * b], sp[2 * b + 1], sp[2 * c], sp[2 * c + 1], sp[2 * d], sp[2 * d + 1]], shaded ? [y[a], y[b], y[c], y[d]] : null, shaded ? 0 : mesh.masks[f]); continue;
+    }
     let pc = vi.map(v => shaded ? [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2], mesh.brightness[v]] : [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]]), mask = shaded ? 0 : mesh.masks[f], ps;
-    if (codes.some(c => c)) {
-      pc = clipPolygon(pc, mask, mode, shaded); if (!pc) continue; mask = pc.mask;
-      ps = [...project(Float32Array.from(pc.flatMap(q => q.slice(0, 3))), new Float32Array(2 * pc.length), 256, 128, 255.5, 127.5, mode)];
-    } else ps = vi.flatMap(v => [sp[2 * v], sp[2 * v + 1]]);
+    pc = clipPolygon(pc, mask, mode, shaded); if (!pc) continue; mask = pc.mask;
+    ps = [...project(Float32Array.from(pc.flatMap(q => q.slice(0, 3))), new Float32Array(2 * pc.length), 256, 128, 255.5, 127.5, mode)];
     add(f, ps, shaded ? pc.map(q => q[3]) : null, mask);
   }
 }
@@ -212,8 +220,7 @@ export function drawShaded(surface, pitch, sp, shade, palette, rcBefore) {
   const across = r(f32(mul(sub(mul(sub(r(Y(1)), r(Y(2))), sub(r(B(0)), r(B(2)))), mul(sub(r(B(1)), r(B(2))), sub(r(Y(0)), r(Y(2))))), r(inv)))), [dI, dF] = gradient(X, Y, B, inv);
   let top = 0, bottom = 0; for (let i = 1; i < n; i++) { if (Y(i) < Y(top)) top = i; else if (Y(i) > Y(bottom)) bottom = i; }
   const along = (W, a, b) => {
-    const slope = f32(E.div(sub(r(W(b)), r(W(a))), sub(r(Y(b)), r(Y(a))), 2));
-    return [f32(add(mul(sub(r(Math.ceil(Y(a))), r(Y(a))), r(slope)), r(W(a)))), slope];
+    const slope = slopeUp(W(a), W(b), Y(a), Y(b)); return [startUp(W(a), Y(a), slope), slope];
   };
   let row = Math.ceil(Y(top)) * pitch, li = top, ri = top, lh = 0, rh = 0, lx, ls, b, bs, rx, rs;
   for (;;) {
@@ -223,10 +230,12 @@ export function drawShaded(surface, pitch, sp, shade, palette, rcBefore) {
     for (let k = 0; k < rows; k++, row += pitch) {
       const from = Math.ceil(lx), to = Math.ceil(rx);
       if (to > from) {
-        let [I, frac] = fixed(add(mul(sub(r(from), r(lx)), across), r(b)));
+        const part = (from - lx) * across.h, e = (Math.abs(part) + Math.abs(b)) * EPS, first = Math.ceil((part + b - e) * 4294967296); let I, frac;
+        if (first === Math.ceil((part + b + e) * 4294967296) && first >= 0) { I = Math.floor(first / 4294967296); frac = first - I * 4294967296; I &= 255; }
+        else [I, frac] = fixed(add(mul(sub(r(from), r(lx)), across), r(b)));
         for (let q = row + from, e = row + to; q < e; q++) { surface[q] = palette[I]; frac += dF; I += dI; if (frac >= 4294967296) { frac -= 4294967296; I++; } I &= 255; }
       }
-      lx = f32(add(r(lx), r(ls))); rx = f32(add(r(rx), r(rs))); b = f32(add(r(b), r(bs)));
+      lx = plus32(lx, ls); rx = plus32(rx, rs); b = plus32(b, bs);
     }
   }
 }

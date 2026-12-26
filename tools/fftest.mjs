@@ -1,17 +1,14 @@
 // tools/fftest.mjs [URL] [--play SECONDS] [--loads N]: the player in headless Firefox over WebDriver BiDi. Without URL it serves web/ on port 8341 itself.
 // Checks: pages, images and links; what web/ ships; the picture's shape; play (clock from the music, frames shown); pause; seeks on both sides of the parts' starts, with the
 // canvas compared byte for byte with the same frame computed here in node by a chained run; seeks in quick succession; console errors.
-// Option --fps N: with ?fps=N in the address.
 // It uses its own profile and debug port (BIDI_PORT and HTTP_PORT change the ports), and stops only the browser it started.
 import { spawn } from 'child_process'; import fs from 'fs'; import os from 'os'; import path from 'path'; import http from 'http';
 import { Demo } from '../web/js/demo.js';
-import { LAST, useRate } from '../web/js/timeline.js';
+import { LAST } from '../web/js/timeline.js';
 import { loadAssets } from './assets.mjs';
 const WEB = new URL('../web/', import.meta.url).pathname, HTTP = +(process.env.HTTP_PORT || 8341), BIDI = +(process.env.BIDI_PORT || 9341), args = process.argv.slice(2);
 let playFor = 6; { const i = args.indexOf('--play'); if (i >= 0) { playFor = +args[i + 1]; args.splice(i, 2); } }
 let loads = 3; { const i = args.indexOf('--loads'); if (i >= 0) { loads = +args[i + 1]; args.splice(i, 2); } }   // load the page and press Play N times
-let fps = ''; { const i = args.indexOf('--fps'); if (i >= 0) { fps = args[i + 1]; args.splice(i, 2); } }   // --fps 70: the same checks on the smooth mode
-useRate(fps); const SMOOTH = fps ? '?fps=' + fps : '';
 let server = null, url = args[0];
 if (!url) {
   const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png' };
@@ -55,9 +52,9 @@ const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDi
 const rc = walk(WEB).filter(f => /gen\.mjs|x86rt/.test(f) || !/libopenmpt/.test(f) && /\.(m?js|html|css|json)$/.test(f) && /gen\.mjs|x86rt/.test(fs.readFileSync(f, 'utf8')));
 check(!rc.length && !fs.existsSync(WEB + 'recompile'), `web/ ships no recompiled code (${rc.length ? rc.map(f => f.slice(WEB.length)).join(' ') : 'no file mentions it'}${fs.existsSync(WEB + 'recompile') ? ', web/recompile exists' : ''})`);
 
-await nav(url + SMOOTH); check(await loaded(), 'player ready');
-for (const q of SMOOTH ? [SMOOTH] : ['?fps=55', '?fps=', '?fps=70x']) { await nav(url + q); await loaded(); const st = (await json('({s:document.getElementById("st").textContent})')).s; check(st.includes('/' + LAST), `${q}: ${st}`); }
-await nav(url + SMOOTH); await loaded();
+await nav(url); check(await loaded(), 'player ready');
+for (const q of ['?fps=10', '?fps=70', '?fps=']) { await nav(url + q); await loaded(); const st = await ev('document.getElementById("st").textContent'); check(st.includes('/' + LAST), `${q} is not read: ${st}`); }
+await nav(url); await loaded();
 const box = await json("document.getElementById('c').getBoundingClientRect()"); check(Math.abs(box.width / box.height - 2) < 0.01, `canvas ${box.width.toFixed(0)}x${box.height.toFixed(0)}: ${(box.width / box.height).toFixed(3)} (2:1, square pixels)`);
 const state = () => json('({clock:clockNow(),frame:shown(),now:frameNow(),src:clockSource(),music:musicAt(),stats,st:document.getElementById("st").textContent,button:document.getElementById("pp").textContent})');
 const canvas = async () => Buffer.from(await ev("(()=>{const d=kkSrc.getContext('2d').getImageData(0,0,512,256).data;let s='';for(let i=0;i<d.length;i+=8192)s+=String.fromCharCode(...d.subarray(i,i+8192));return btoa(s);})()"), 'base64');
@@ -66,25 +63,25 @@ const settle = async () => { for (let j = 0; j < 400; j++) { const s = await sta
 {
   let ok = 0; const times = [];
   for (let i = 0; i < loads; i++) {
-    if (i) { await nav(url + SMOOTH); await loaded(); } const t0 = Date.now(); await ev("document.getElementById('pp').click()");
+    if (i) { await nav(url); await loaded(); } const t0 = Date.now(); await ev("document.getElementById('pp').click()");
     for (let j = 0; j < 60; j++) { const s = await state(); if (s.src === 'music' && s.clock > 1.5) { ok++; times.push(Date.now() - t0); break; } await sleep(100); }
   }
-  check(ok === loads, `${ok}/${loads} times: load the page, press Play, the music runs (${times.join(' ')} ms)`); await nav(url + SMOOTH); await loaded();
+  check(ok === loads, `${ok}/${loads} times: load the page, press Play, the music runs (${times.join(' ')} ms)`); await nav(url); await loaded();
 }
 // play at the start, then a stretch in the parts that cost most: 95 % of the frames that are current at a display refresh have to be shown at it (some last one 14 ms tick, less than a refresh)
 const flips = await ev("new Promise(r=>{let n=0,a=performance.now();(function f(){n++;if(performance.now()-a>2000)r(n/2);else requestAnimationFrame(f)})()})"); console.log('     display refresh in this browser:', flips.toFixed(0), 'per second');
 await ev("document.getElementById('pp').click()"); for (let i = 0; i < 40 && (await state()).src !== 'music'; i++) await sleep(250);
-for (const [name, at] of [['from the start', null], ['part 4', 63], ['part 8', 121], ['part 10', 145], ['part 11', 158], ['part 12, first half', 178], ['part 12, 70 frames/s', 187.5]]) {
+for (const [name, at] of [['from the start', null], ['part 1', 30], ['part 2', 42], ['part 3', 52], ['part 4', 63], ['part 5', 70.2], ['part 6', 84], ['part 7', 103], ['part 8', 121], ['part 9', 132], ['part 10', 145], ['part 11', 158], ['part 12, first half', 178], ['part 12, 70 frames/s', 187.5]]) {
   if (at !== null) { await ev(`seekTo(${at})`); await sleep(3000); }
   await ev('Object.assign(stats,{due:0,onTime:0,late:0,refreshes:0,behind:0})'); const want = at > 185 ? Math.min(playFor, 4.5) : playFor, a = await state(); await sleep(want * 1000);   // the music ends at 196.5 s
    const b = await state(), n = b.now - a.now, secs = b.clock - a.clock;
-  check(b.src === 'music' && Math.abs(secs - want) < 0.5 && (SMOOTH ? b.stats.behind < 3 * b.stats.refreshes : b.stats.onTime >= 0.95 * b.stats.due) && Math.abs(b.now - b.frame) <= 3, `play, ${name}: ${a.clock.toFixed(2)} -> ${b.clock.toFixed(2)} s in ${want} s, clock ${b.src}, schedule ${(n / secs).toFixed(0)} frames/s; ${b.stats.due} frames were current at a display refresh, ${b.stats.onTime} of them shown at it, ${b.stats.late} late (${((b.stats.onTime + b.stats.late) / secs).toFixed(0)} pictures/s, on average ${(b.stats.behind / b.stats.refreshes).toFixed(1)} frames behind); ${b.st}`);
+  check(b.src === 'music' && Math.abs(secs - want) < 0.5 && b.stats.onTime >= 0.95 * b.stats.due && Math.abs(b.now - b.frame) <= 3, `play, ${name}: ${a.clock.toFixed(2)} -> ${b.clock.toFixed(2)} s in ${want} s, clock ${b.src}, schedule ${(n / secs).toFixed(0)} frames/s; ${b.stats.due} frames were current at a display refresh, ${b.stats.onTime} of them shown at it, ${b.stats.late} late (${((b.stats.onTime + b.stats.late) / secs).toFixed(0)} pictures/s, on average ${(b.stats.behind / b.stats.refreshes).toFixed(1)} frames behind); ${b.st}`);
 }
 await ev("document.getElementById('pp').click()"); const p1 = await settle(); await sleep(1500); const p2 = await state();
 check(p1.clock === p2.clock && p1.frame === p2.frame && p2.button === 'Play', `pause: ${p1.clock.toFixed(3)} -> ${p2.clock.toFixed(3)} s, frame ${p1.frame} -> ${p2.frame}`);
 
 // seeks while paused, forward and back
-const F = s => Demo.firstFrame(s), frames = SMOOTH ? [1, 2, 900, ...Array.from({ length: 12 }, (_, i) => [F(i + 1) - 1, F(i + 1)]).flat(), F(8) + 27, 8400, 9500, 10000, 10100, LAST, 3000, 60] : [1, 300, F(1), F(1) - 1, F(2), F(3) - 1, F(3) + 2, 1700, F(5) + 100, F(6), 2500, F(7) - 1, 3336, 3342, F(8), F(9) - 1, 4000, F(10), 4839, 4840, 4842, 4844, 4900, 5148, 5149, 5552, 5818, 2000, 60];
+const F = s => Demo.firstFrame(s), frames = [1, 2, 900, ...Array.from({ length: 12 }, (_, i) => [F(i + 1) - 1, F(i + 1)]).flat(), F(8) + 27, 8400, 9500, 10000, 10100, LAST, 3000, 60];
 const order = frames.map((k, i) => [i * 7 % frames.length, k]).sort((a, b) => a[0] - b[0]).map(x => x[1]), ref = new Map(), demo = new Demo(await loadAssets());
 const rgba = S => { const o = Buffer.alloc(S.length * 4); S.forEach((v, i) => { o[4 * i] = v >> 16 & 255; o[4 * i + 1] = v >> 8 & 255; o[4 * i + 2] = v & 255; o[4 * i + 3] = 255; }); return o; };
 while (demo.k < LAST) { demo.step(); if (frames.includes(demo.k) || demo.k === p2.frame) ref.set(demo.k, rgba(demo.surface)); }

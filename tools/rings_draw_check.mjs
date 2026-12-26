@@ -1,6 +1,7 @@
 // tools/rings_draw_check.mjs [LAST [FROM]]: slot 9's rings as drawn (web/js/scenes/rings.js) against the oracle: the view matrix, both palettes, the
 // polygons given to the Gouraud drawer 0x45900 (order, screen points, shades), and the pixels each of these draws writes (the port's drawer runs
 // on a copy of the surface around the polygon taken just before the original's). Frames before FROM only advance the state.
+import './recorded.mjs';
 import { createOracle } from '../re/oracle/oracle.mjs';
 import * as GEN from '../re/rc/js/kk.gen.mjs';
 import * as R from '../web/js/scenes/rings.js';

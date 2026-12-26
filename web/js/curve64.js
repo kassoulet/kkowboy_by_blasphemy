@@ -1,6 +1,7 @@
 // curve64.js - the curves of curve.js at the control word in force from slot 3 on (0xb3f: 64-bit precision, round up). There the
 // fixed-point conversion x + 1.5 * 2^52 works as meant: 8.8 coordinates = ceil(x * 256), and the curves land where they should.
 import * as E from './fpu64.js';
+import { less32, plus32, trunc48 } from './round.js';
 import { Curves } from './curve.js';
 const r = x => E.ext(x), UP = 2;
 let mode = UP;   // rounding mode of the call in progress (Curves64.rounding)
@@ -42,13 +43,20 @@ export class Curves64 extends Curves {
     return E.roundInt(add(mul(r(b[row]), r(p0)), add(mul(r(b[row + 1]), r(t0)), add(mul(r(b[row + 2]), r(p1)), mul(r(b[row + 3]), r(t1))))), UP) | 0;   // next to an integer: exact sum
   }
   segment(surface, w, h, pitch, p0, t0, c0, p1, t1, c1) {   // see Curves.segment; every intermediate point is stored as float32
-    mode = this.rounding;
-    const mid = c => f32(sub(r(f32(add(r(f32(add(r(p0[c] / 2), r(t0[c] / 2)))), r(p1[c] / 2)))), r(t1[c] / 2))), mx = mid('x'), my = mid('y');
-    const dist = p => { const dy = sub(r(my), r(p.y)), dx = sub(r(mx), r(p.x)); return E.sqrt(add(mul(dy, dy), mul(dx, dx)), mode); };
-    const len = E.roundInt(mul(add(dist(p0), dist(p1)), r(0.125)), 3);
+    mode = this.rounding; let len = NaN;
+    if (mode === UP) {
+      const mid = (p, t, q, u) => less32(plus32(plus32(p / 2, t / 2), q / 2), u / 2), mx = mid(p0.x, t0.x, p1.x, t1.x), my = mid(p0.y, t0.y, p1.y, t1.y);
+      const ax = mx - p0.x, ay = my - p0.y, bx = mx - p1.x, by = my - p1.y; len = trunc48((Math.sqrt(ay * ay + ax * ax) + Math.sqrt(by * by + bx * bx)) * 0.125);
+    }
+    if (len !== len) len = this.steps(p0, t0, p1, t1);
     let i = 0; while (i < 7 && this.levels[i].steps < len) i++;
     const lv = this.levels[i], base = (lv.colourBase + c0) << 16;
     this.colour = i === 7 ? (this.colour + base) | 0 : base;
     this.plot(surface, w, h, pitch, lv, Math.imul(c1 - c0, lv.colourStep), p0, t0, p1, t1);
+  }
+  steps(p0, t0, p1, t1) {   // the rough length in steps of 8 pixels, by the x87 model
+    const mid = c => f32(sub(r(f32(add(r(f32(add(r(p0[c] / 2), r(t0[c] / 2)))), r(p1[c] / 2)))), r(t1[c] / 2))), mx = mid('x'), my = mid('y');
+    const dist = p => { const dy = sub(r(my), r(p.y)), dx = sub(r(mx), r(p.x)); return E.sqrt(add(mul(dy, dy), mul(dx, dx)), mode); };
+    return E.roundInt(mul(add(dist(p0), dist(p1)), r(0.125)), 3);
   }
 }

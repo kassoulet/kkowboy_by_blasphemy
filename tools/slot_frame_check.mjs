@@ -1,6 +1,7 @@
 // tools/slot_frame_check.mjs FIRST LAST [STEP]: the port jumped to a slot instead of chained from frame 1 (fast): the slot's part is set
 // up and gets its cues as web/js/demo.js does, frames FIRST..LAST are compared with the oracle. Only for slots whose parts carry no
 // picture over from the previous one (3, 4, ...); port_test.mjs is the real chained check.
+import './recorded.mjs';
 import { createOracle } from '../re/oracle/oracle.mjs';
 import { loadAssets } from './assets.mjs';
 import { Demo } from '../web/js/demo.js';

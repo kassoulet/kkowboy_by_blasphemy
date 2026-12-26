@@ -1,16 +1,16 @@
 // scenes/soejler.js - script slot 8 (render 0x1eb10, frames 3338-3795): soejler.3ds, pillars, two rings and three mirrors seen by
 // the file's own camera. Two depth-sorted passes over one 512x256 surface: first the ceiling and floor (tag01, gulv01), then the rest.
 // x87: the whole slot runs at 64-bit precision, round up (CW 0xb3f, left by the previous parts' face drawers).
-import { smooth } from '../timeline.js';
+import { recorded } from '../timeline.js';
 import * as E from '../fpu64.js';
 import * as X53 from '../fpu53.js';
 import { multiply } from '../three/matrix64.js';
 import { load3ds } from '../three/load3ds.js';
 import { bakeMesh, weld, normals } from '../three/mesh.js';
 import { AnimatedCamera, AnimatedNode } from '../three/tracks.js';
-import { projection, cameraSpace, project, frontFaces, clipPolygon, gradient64, shadeIndex, depthOf, placeOf, plus32, slopeUp, startUp } from './glenz.js';
+import { projection, cameraSpace, project, frontFaces, clipPolygon, gradient64, shadeIndex, depthOf, placeOf } from './glenz.js';
 import { envCoords, drawTextured, fixed40, copyRow, start40, outcodes, corners2 } from './amokk.js';
-import { EPS, TIGHT, sum3Up32, sumUp32, up32 } from '../round.js';
+import { EPS, TIGHT, plus32, slopeUp, startUp, sum3Up32, sumUp32, up32 } from '../round.js';
 import { blendPicture } from './blob.js';
 import { fade } from '../sprite.js';
 import { normaliseColumns, rotationPart } from '../three/matrix64.js';
@@ -245,10 +245,10 @@ const firstU = (lead, du, u, unit) => {   // lead * du + u in fixed point, round
 const packed = Q => Uint32Array.from({ length: 256 }, (_, i) => Q[3 * i] << 16 | Q[3 * i + 1] << 8 | Q[3 * i + 2]);
 const GREY_BLUE = ['rundtom02', 'tag01', 'gulv01'];
 // frames of the part (from 0) in which such a gap shows the frame before (measured, tools/seektest.mjs)
-const GAPS = new Set([4, 57, 114, 127, 140, 147, 163, 173, 185, 230, 250, 266]);
-const GAPS_SMOOTH = new Set([7, 27, 89, 173, 183, 190, 205, 208, 228, 240, 259, 261, 270, 289, 290, 302, 309, 345, 377, 386, 410, 436, 467, 656]);   // the same in the smooth mode (tools/rate_test.mjs)
+const GAPS_RECORDED = new Set([4, 57, 114, 127, 140, 147, 163, 173, 185, 230, 250, 266]);
+const GAPS = new Set([7, 27, 89, 173, 183, 190, 205, 208, 228, 240, 259, 261, 270, 289, 290, 302, 309, 345, 377, 386, 410, 436, 467, 656]);   // on the native schedule (tools/rate_test.mjs)
 export class SoejlerScene {
-  static warmUp(n) { return (smooth ? GAPS_SMOOTH : GAPS).has(n) ? 1 : 0; }   // how many frames before frame n have to be drawn for its picture to be right
+  static warmUp(n) { return (recorded ? GAPS_RECORDED : GAPS).has(n) ? 1 : 0; }   // how many frames before frame n have to be drawn for its picture to be right
   // bytes: soejler.3ds; pillar, mirror (tuntex2r.png, tuntex3r.png), environment (stefenv.png), overlay (pillds4.png): decoded PNGs
   constructor(bytes, pillar, mirror, environment, overlay) {
     this.geometry = new SoejlerGeometry(bytes); this.overlay = overlay;

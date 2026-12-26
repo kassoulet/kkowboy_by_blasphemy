@@ -1,5 +1,6 @@
 // tools/slot_events.mjs FIRST LAST [ADDR:TYPE ...]: prints, per frame, the script slot, the clock and every change of the given
 // fields of the current part object (+offset, hex, TYPE f64/f32/u32) or absolute addresses (@addr). Measures cue tick counts.
+import './recorded.mjs';
 import { createOracle } from '../re/oracle/oracle.mjs';
 import { frameCount } from '../web/js/timeline.js';
 const FIRST = +process.argv[2], LAST = +process.argv[3], F = process.argv.slice(4).map(s => { const [a, ty] = s.split(':'); return { abs: a[0] === '@', a: parseInt(a.replace(/^[@+]/, ''), 16), ty, s }; });

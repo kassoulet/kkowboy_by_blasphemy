@@ -4,7 +4,7 @@
 // starts with finit (0x37f, round to nearest) until the next face drawer reloads 0xb3f. Arithmetic here uses fpu64.js pairs with
 // the rounding mode `rc` of the caller (2 = up).
 import * as E from '../fpu64.js';
-import { EPS, store32, sum32, sumUp32, up32, whole } from '../round.js';
+import { EPS, less32, plus32, slopeUp, startUp, store32, sum32, whole } from '../round.js';
 const r = x => E.ext(x);
 
 // vertex lengths (load 0x2f390, after the bake): |v| as float32, at the load-time control word 0x37f (rc 0)
@@ -222,25 +222,16 @@ export function frontFaces(cs, faces, rc = 0) {
 // coordinates (float32) in face order. Winding from (v1-v0) x (v2-v0); the top vertex starts two edge walkers going opposite
 // ways round the polygon; rows from ceil(top y); each edge: x = (ceil(ya) - ya) * slope + xa, slope = dx/dy (float32), x += slope
 // per row; a row fills [ceil(xl), ceil(xr)) with pixel = saturating add of (pixel & 0xfefeff) + colour.
-// at round up, as float32: a + b, a - b, the slope (xb - xa) / (yb - ya) of an edge, and its x on the first row, (ceil(y) - y) * slope + x
-export const plus32 = (a, b) => { const q = sumUp32(a, b); return q === q ? q : E.toF32(E.add(r(a), r(b), 2), 2); };
-export const less32 = (a, b) => plus32(a, -b);
-export function slopeUp(xa, xb, ya, yb) {
-  const s = (xb - xa) / (yb - ya), q = up32(s, Math.abs(s) * EPS); return q === q ? q : E.toF32(E.div(E.sub(r(xb), r(xa), 2), E.sub(r(yb), r(ya), 2), 2), 2);
-}
-export function startUp(x, y, slope) {
-  const p = (Math.ceil(y) - y) * slope, q = up32(p + x, (Math.abs(p) + Math.abs(x)) * EPS); return q === q ? q : E.toF32(E.add(E.mul(E.sub(r(Math.ceil(y)), r(y), 2), r(slope), 2), r(x), 2), 2);
-}
 export function drawFlat(surface, pitch, pts, colour) {
   const n = pts.length / 2, X = i => pts[2 * i], Y = i => pts[2 * i + 1], rc = 2;
   const x1 = less32(X(1), X(0)), y2 = less32(Y(2), Y(0)), x2 = less32(X(2), X(0)), y1 = less32(Y(1), Y(0)), p = x1 * y2, q = x2 * y1, dir = p <= q ? 1 : -1;   // both products are exact
   let top = 0, bottom = 0, minY = Y(0), maxY = Y(0);
   for (let i = 1; i < n; i++) { if (Y(i) < minY) { minY = Y(i); top = i; } else if (Y(i) > maxY) { maxY = Y(i); bottom = i; } }
   let row = Math.ceil(minY) * pitch;
-  const edge = (a, b) => {   // -> [rows, x, slope]
+  let slope = 0, start = 0; const edge = (a, b) => {   // -> rows; its slope and first x
     const h = Math.ceil(Y(b)) - Math.ceil(Y(a));
-    if (h <= 0) return [h, 0, 0];
-    const slope = slopeUp(X(a), X(b), Y(a), Y(b)); return [h, startUp(X(a), Y(a), slope), slope];
+    if (h > 0) { slope = slopeUp(X(a), X(b), Y(a), Y(b)); start = startUp(X(a), Y(a), slope); }
+    return h;
   };
   const wrap = i => (i + n) % n;
   let li = top, ri = top, lh = 0, rh = 0, lx = 0, rx = 0, ls = 0, rs = 0;
@@ -248,10 +239,10 @@ export function drawFlat(surface, pitch, pts, colour) {
   for (;;) {
     while (lh <= 0) {           // advance the left walker (direction dir)
       if (li === bottom && lh <= 0 && li !== top) return;
-      const nx = wrap(li + dir); [lh, lx, ls] = edge(li, nx); li = nx;
+      const nx = wrap(li + dir); lh = edge(li, nx); lx = start; ls = slope; li = nx;
       if (lh <= 0 && li === bottom) return;
     }
-    while (rh <= 0) { const nx = wrap(ri - dir); [rh, rx, rs] = edge(ri, nx); ri = nx; }
+    while (rh <= 0) { const nx = wrap(ri - dir); rh = edge(ri, nx); rx = start; rs = slope; ri = nx; }
     const cnt = Math.min(lh, rh); lh -= cnt; rh -= cnt;
     for (let k = 0; k < cnt; k++) {
       const xl = Math.ceil(lx), xr = Math.ceil(rx);

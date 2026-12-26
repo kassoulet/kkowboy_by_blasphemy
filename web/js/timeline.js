@@ -37,7 +37,7 @@ export const SCRIPT = [
 ];
 
 // ---- the frames ----
-let ticks = goldenTicks; export let LAST = 5818;   // the schedule in use, and its last frame: the main loop then leaves the script
+let ticks; export let LAST;   // the schedule in use (ticks[k]: the timer's count, from COUNT0, at the end of frame k), and its last frame: the main loop then leaves the script
 // demo clock at the start of frame k (what render() gets), as a tick count
 export const frameCount = k => COUNT0 + ticks[k - 1];
 // Does the frame that starts at count c see a position reached at `count`? 0x1d670 compares the clock on the x87 stack with the time stored as a double. In the
@@ -46,30 +46,31 @@ export const reached = (count, c, wide) => c > count || c === count && (!wide ||
 // A part ends with the frame that sees its end position; the next one starts on the following frame and gets the clock of the frame before as its start
 // time. firstFrames[s] = first frame of slot s, startCounts[s] = that start time
 export let firstFrames, startCounts;
-function place() {
-  firstFrames = [1]; startCounts = [0]; let k = 1;
+function place(schedule, last) {
+  ticks = schedule; LAST = last; firstFrames = [1]; startCounts = [0]; let k = 1;
   for (let s = 0; s < SCRIPT.length - 1; s++) {
     const end = cueCount(SCRIPT[s].endPos); while (!reached(end, frameCount(k), s > 3 || s === 3 && k > firstFrames[3])) k++;
     startCounts.push(frameCount(k)); firstFrames.push(++k);
   }
 }
-place();
-
-// The smooth mode (`?fps=70`): the main loop draws one picture and then waits (0x1d450) until the timer interrupt has come at least once, so 70 pictures
-// a second is the most it can show. Slots 7 and 11 change their picture by a fixed amount per frame drawn (cloth.js: the cloth's drift, the scroll's
-// pushes, the background loop; tunnel.js: the smear, whole steps of the camera), so at another rate they would move at another speed: they keep the
-// frames of the recorded schedule. Everything else is a function of the time, or is advanced by the time since the last frame.
-export const RATES = [70], PER_FRAME = [7, 11];
-export let smooth = false;
-export function useRate(value) {   // a number, or the text after ?fps=; anything unknown leaves the recorded schedule
-  const fps = RATES.find(f => String(f) === String(value)); if (!fps) return false;
+// The recorded schedule: the frames of the emulated run (5818 pictures, 30 a second on average). The player does not use it; the tools that compare with
+// that run do (tools/recorded.mjs).
+export let recorded = true;
+export function useRecorded() { recorded = true; place(goldenTicks, 5818); }
+// The native schedule, the player's: the main loop draws one picture and then waits (0x1d450) until the timer interrupt has come at least once, so a computer
+// that is always fast enough shows one picture per tick, 70 a second. Slots 7 and 11 change their picture by a fixed amount per frame drawn (cloth.js: the
+// cloth's drift, the scroll's pushes, the background loop; tunnel.js: the smear, whole steps of the camera), so their speed is the computer's: they
+// keep the frames of the recorded schedule, by choice. Everything else is a function of the time, or is advanced by the time since the last frame.
+export const PER_FRAME = [7, 11];
+function useNative() {
+  useRecorded();
   const kept = new Map(PER_FRAME.map(s => [frameCount(firstFrames[s] - 1), s])), end = frameCount(LAST), out = [];   // by the count of the frame before the part
-  for (let c = frameCount(1); c <= end; c += 70 / fps) {
+  for (let c = frameCount(1); c <= end; c++) {
     out.push(c); if (kept.has(c)) { const s = kept.get(c); for (let k = firstFrames[s]; k < firstFrames[s + 1]; k++) out.push(c = frameCount(k)); }
   }
-  smooth = true; LAST = out.length; out.push(end + 1); ticks = Int32Array.from(out, c => c - COUNT0); place();
-  return true;
+  recorded = false; const last = out.length; out.push(end + 1); place(Int32Array.from(out, c => c - COUNT0), last);
 }
+useNative();
 // the same clock once a 3D face drawer has loaded CW 0xb3f (slot 3's first frame on): 0x1de70 at 64-bit precision, round up,
 // returned as a double (count * 100 / 70, both steps rounded up)
 import * as E64 from './fpu64.js';

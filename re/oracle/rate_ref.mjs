@@ -1,14 +1,13 @@
-// rate_ref.mjs OUT [FPS]: the recompile run from the snapshot to the end of the script on the smooth schedule of web/js/timeline.js (useRate) instead of the recorded
+// rate_ref.mjs OUT [all70]: the recompile run from the snapshot to the end of the script on the native schedule of web/js/timeline.js, the player's, instead of the recorded
 // one: the timer interrupts of each frame come at the first reach of the wait loop 0x1d450, as in the captures. No resume chains are needed (the run is not
 // suspended). Writes per frame { h: hash of the 512x256 picture, fn: render function, t: its clock }. There is no emulator capture at this rate.
-// FPS = all70 gives every part one picture per tick, slots 7 and 11 too: what the program shows on a machine that is always fast enough.
+// all70 gives every part one picture per tick, slots 7 and 11 too: what the program shows on a machine that is always fast enough.
 import fs from 'fs'; import zlib from 'zlib';
 import * as R from '../rc/js/x86rt.mjs'; import * as G from '../rc/js/kk.gen.mjs'; import { createCore } from '../rc/core.mjs';
 import * as T from '../../web/js/timeline.js';
 import { A, DIR } from './oracle.mjs';
 import { hashBytes } from '../../tools/hash.mjs';
-const [out, fps = '70'] = process.argv.slice(2), all = fps === 'all70';
-if (!all && !T.useRate(+fps)) throw new Error('no such rate: ' + fps);
+const [out, mode] = process.argv.slice(2), all = mode === 'all70';
 const N = all ? 14200 : T.LAST + 40, ticks = [0]; for (let k = 1; k <= N; k++) ticks.push(all ? k : k <= T.LAST ? T.frameCount(k + 1) - T.COUNT0 - 1 : ticks[k - 1] + 1);
 const core = createCore(R, G, ticks), chains = JSON.parse(fs.readFileSync(DIR + '/chains.json')).chains;
 core.loadBase(JSON.parse(fs.readFileSync(DIR + '/snap.json')), zlib.inflateRawSync(fs.readFileSync(DIR + '/snap.bin.z')));

@@ -1,6 +1,7 @@
 // tools/thingie_check.mjs [FIRST LAST STEP]: slot 5 (web/js/scenes/thingie.js) stage by stage against the oracle: line table, crease
 // masks, view matrix, breathed positions, picture after the text columns, draw list (points and edge masks, in order), then every
 // face drawer call alone (the buffer before call i, drawn by the port, against the buffer before call i+1; one buffer kept).
+import './recorded.mjs';
 import { createOracle } from '../re/oracle/oracle.mjs';
 import * as GEN from '../re/rc/js/kk.gen.mjs';
 import { loadAssets } from './assets.mjs';

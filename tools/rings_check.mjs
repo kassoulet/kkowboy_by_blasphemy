@@ -1,6 +1,7 @@
 // tools/rings_check.mjs [LAST [FROM]]: frames before FROM only advance the state (to split the run); slot 9's state (web/js/scenes/rings.js) against the oracle after every frame from 3796: the twenty rings (part table
 // 0x741a48, 0x60 bytes each: angles, speeds, radii, position), the four words (0x7421e4 lit, 0x7421e8 amount, 0x742208 time), the random
 // generator, and every ring's mesh (0x26830: vertices, brightness, faces). The words' opacity is not compared (it is only passed on the stack).
+import './recorded.mjs';
 import { createOracle } from '../re/oracle/oracle.mjs';
 import { RingsState, ringSegment, segmentMesh } from '../web/js/scenes/rings.js';
 import { SCRIPT, startCounts, clock64, frameCount } from '../web/js/timeline.js';
