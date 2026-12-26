@@ -90,20 +90,27 @@ export function adjacency(faces, ring) {
 //              (when its length is > 0: n * (1 / |n|), |n| stored as float32 first);
 //   flags & 1: face normals normalised the same way.
 import * as E from '../fpu64.js';
+import { EPS, near32, sum32 } from '../round.js';
 export function normals(positions, faces, ring, flags = 3) {
   const F32 = Math.fround, P = positions, nf = faces.length / 4, nv = ring.length;
   const r = x => E.ext(x), f32 = v => E.toF32(v, 0);
-  const sub = (a, b) => f32(E.sub(r(a), r(b), 0)), add = (a, b) => f32(E.add(r(a), r(b), 0));
-  const cross = (p, q, s, t) => f32(E.sub(E.mul(r(p), r(q), 0), E.mul(r(s), r(t), 0), 0));
+  const add = (a, b) => { const q = sum32(a, b, 0); return q === q ? q : f32(E.add(r(a), r(b), 0)); };
+  const cross = (p, q, s, t) => { const a = p * q, b = s * t, v = near32(a - b, (Math.abs(a) + Math.abs(b)) * EPS); return v === v ? v : crossExact(p, q, s, t); };
+  const crossExact = (p, q, s, t) => f32(E.sub(E.mul(r(p), r(q), 0), E.mul(r(s), r(t), 0), 0));
   const faceNormals = new Float32Array(3 * nf), vertexNormals = new Float32Array(3 * nv);
   for (let f = 0; f < nf; f++) {
     const i0 = 3 * faces[4 * f], i1 = 3 * faces[4 * f + 1], i2 = 3 * faces[4 * f + 2];
-    const a = [0, 1, 2].map(c => sub(P[i1 + c], P[i0 + c])), b = [0, 1, 2].map(c => sub(P[i2 + c], P[i0 + c]));
-    faceNormals[3 * f] = cross(b[1], a[2], a[1], b[2]);
-    faceNormals[3 * f + 1] = cross(b[2], a[0], a[2], b[0]);
-    faceNormals[3 * f + 2] = cross(b[0], a[1], a[0], b[1]);
+    const x = P[i0], y = P[i0 + 1], z = P[i0 + 2], a0 = add(P[i1], -x), a1 = add(P[i1 + 1], -y), a2 = add(P[i1 + 2], -z), b0 = add(P[i2], -x), b1 = add(P[i2 + 1], -y), b2 = add(P[i2 + 2], -z);
+    faceNormals[3 * f] = cross(b1, a2, a1, b2);
+    faceNormals[3 * f + 1] = cross(b2, a0, a2, b0);
+    faceNormals[3 * f + 2] = cross(b0, a1, a0, b1);
   }
   const normalise = (N, i) => {
+    const x = N[i], y = N[i + 1], z = N[i + 2], root = Math.sqrt(y * y + x * x + z * z), size = near32(root, root * EPS);
+    if (size > 0) {
+      const k = 1 / size, nx = near32(x * k, Math.abs(x * k) * EPS), ny = near32(y * k, Math.abs(y * k) * EPS), nz = near32(z * k, Math.abs(z * k) * EPS);
+      if (nx === nx && ny === ny && nz === nz) { N[i] = nx; N[i + 1] = ny; N[i + 2] = nz; return; }
+    }
     const sq = E.add(E.add(E.mul(r(N[i + 1]), r(N[i + 1]), 0), E.mul(r(N[i]), r(N[i]), 0), 0), E.mul(r(N[i + 2]), r(N[i + 2]), 0), 0);
     const len = f32(E.sqrt(sq, 0));
     if (!(len > 0)) return;

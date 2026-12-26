@@ -9,7 +9,8 @@ import { load3ds } from '../three/load3ds.js';
 import { bakeMesh, weld, normals } from '../three/mesh.js';
 import { AnimatedCamera, AnimatedNode } from '../three/tracks.js';
 import { multiply, normaliseColumns, rotationPart, translate } from '../three/matrix64.js';
-import { projection, cameraSpace, project, frontFaces, outcode, clipPolygon, gradient64, shadeIndex, lightVector, drawFlat, expandBackground } from './glenz.js';
+import { projection, cameraSpace, project, frontFaces, clipPolygon, gradient64, shadeIndex, lightVector, drawFlat, expandBackground } from './glenz.js';
+import { outcodes } from './amokk.js';
 const UP = 2, r = x => E.ext(x), f32 = x => E.toF32(x, UP), f64 = x => E.toF64(x, UP), mul = (a, b) => E.mul(a, b, UP);
 const SCALE_X = 0.859375, SCALE_Y = 1.71875;
 const BLUE = [21, 128, 181], ORANGE = [220, 118, 18];
@@ -39,14 +40,14 @@ export class SlideInScene {
     const orange = this.palette(ORANGE, level), blue = this.palette(BLUE, level);
     for (const m of this.meshes) {   // in file order, unsorted: every face adds its colour
       const local = m.node.matrix(frame, UP), turn = rotationPart(normaliseColumns(local, UP)), palette = m.orange ? orange : blue, F4 = m.faces;
-      const cs = cameraSpace(multiply(local, VS, UP), m.base, m.cs, UP), sp = project(cs, m.sp, 256, 128, 255.5, 127.5, UP);
+      const cs = cameraSpace(multiply(local, VS, UP), m.base, m.cs, UP), sp = project(cs, m.sp, 256, 128, 255.5, 127.5, UP), codes = outcodes(cs);
       for (const f of frontFaces(cs, F4, UP)) {
-        const vi = [F4[4 * f], F4[4 * f + 1], F4[4 * f + 2]], codes = vi.map(v => outcode(cs[3 * v], cs[3 * v + 1], cs[3 * v + 2])); if (codes[0] & codes[1] & codes[2]) continue;
+        const a = F4[4 * f], b = F4[4 * f + 1], c = F4[4 * f + 2], A = codes[a], B = codes[b], C = codes[c]; if (A & B & C) continue;
         let ps;
-        if (codes[0] | codes[1] | codes[2]) {
-          const pc = clipPolygon(vi.map(v => [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]]), 0, UP); if (!pc) continue;
+        if (A | B | C) {
+          const pc = clipPolygon([a, b, c].map(v => [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]]), 0, UP); if (!pc) continue;
           ps = project(Float32Array.from(pc.flat()), new Float32Array(2 * pc.length), 256, 128, 255.5, 127.5, UP);
-        } else ps = vi.flatMap(v => [sp[2 * v], sp[2 * v + 1]]);
+        } else ps = [sp[2 * a], sp[2 * a + 1], sp[2 * b], sp[2 * b + 1], sp[2 * c], sp[2 * c + 1]];
         drawFlat(surface, 512, ps, palette[shadeIndex(m.normals.subarray(3 * f, 3 * f + 3), turn, light, UP)]);
       }
     }

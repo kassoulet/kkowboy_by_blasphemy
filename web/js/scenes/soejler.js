@@ -8,13 +8,14 @@ import { multiply } from '../three/matrix64.js';
 import { load3ds } from '../three/load3ds.js';
 import { bakeMesh, weld, normals } from '../three/mesh.js';
 import { AnimatedCamera, AnimatedNode } from '../three/tracks.js';
-import { projection, cameraSpace, project, frontFaces, outcode, clipPolygon, gradient64, shadeIndex } from './glenz.js';
-import { envCoords, drawTextured, fixed } from './amokk.js';
+import { projection, cameraSpace, project, frontFaces, clipPolygon, gradient64, shadeIndex, depthOf, placeOf, plus32, slopeUp, startUp } from './glenz.js';
+import { envCoords, drawTextured, fixed40, copyRow, start40, outcodes, corners2 } from './amokk.js';
+import { EPS, TIGHT, sum3Up32, sumUp32, up32 } from '../round.js';
 import { blendPicture } from './blob.js';
 import { fade } from '../sprite.js';
 import { normaliseColumns, rotationPart } from '../three/matrix64.js';
 const r = x => E.ext(x), RC = 2;
-const SCALE_X = 0.859375, SCALE_Y = 1.71875, FAR = 5000, THIRD = Math.fround(1 / 3);
+const SCALE_X = 0.859375, SCALE_Y = 1.71875, FAR = 5000;
 const DEPTH_SCALE = E.toF32(E.div(r(4096), r(FAR), RC), RC), NEAR = Math.fround(0.1), W_SCALE = E.toF32(E.mul(r(NEAR), r(65535), RC), RC);
 // what each object is drawn with (prepare 0x1e600): 'flat' = drawer 0x451a0, 'mip' = 0x48310 (texture coordinates of the file,
 // perspective corrected), 'env' = 0x466f0 (environment coordinates from the vertex normals)
@@ -45,20 +46,19 @@ export class SoejlerGeometry {
       if (m.backdrop !== backdrop) continue;
       const local = m.node.matrix(frame, RC), cs = cameraSpace(multiply(local, VS, RC), m.base, m.cs, RC), uv = m.uv, faces = m.faces;
       if (m.kind === 'env') envCoords(multiply(local, view, RC), m.vn, uv, RC);
-      const sp = project(cs, m.sp, 256, 128, 255.5, 127.5, RC), corner = v => [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2], uv[2 * v], uv[2 * v + 1]];
+      const sp = project(cs, m.sp, 256, 128, 255.5, 127.5, RC), corner = v => [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2], uv[2 * v], uv[2 * v + 1]], codes = outcodes(cs);
       for (const f of frontFaces(cs, faces, RC)) {
-        const vi = [faces[4 * f], faces[4 * f + 1], faces[4 * f + 2]], codes = vi.map(v => outcode(cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]));
-        if (codes[0] & codes[1] & codes[2]) continue;
-        let pc = vi.map(corner), ps;
-        if (codes[0] | codes[1] | codes[2]) {
+        const a = faces[4 * f], b = faces[4 * f + 1], c = faces[4 * f + 2], A = codes[a], B = codes[b], K = codes[c];
+        if (A & B & K) continue;
+        let pc = [corner(a), corner(b), corner(c)], ps;
+        if (A | B | K) {
           pc = clipPolygon(pc, 0, RC); if (!pc) continue;
           ps = [...project(Float32Array.from(pc.flatMap(p => p.slice(0, 3))), new Float32Array(2 * pc.length), 256, 128, 255.5, 127.5, RC)];
-        } else ps = vi.flatMap(v => [sp[2 * v], sp[2 * v + 1]]);
-        const depth = E.toF32(E.mul(E.add(E.add(r(pc[0][2]), r(pc[1][2]), RC), r(pc[2][2]), RC), r(THIRD), RC), RC);
-        const idx = E.roundInt(E.sub(r(4095), E.mul(r(DEPTH_SCALE), r(depth), RC), RC), RC);
+        } else ps = [sp[2 * a], sp[2 * a + 1], sp[2 * b], sp[2 * b + 1], sp[2 * c], sp[2 * c + 1]];
+        const idx = placeOf(depthOf(pc[0][2], pc[1][2], pc[2][2], RC), DEPTH_SCALE, RC);
         if (idx < 0 || idx >= 4096) continue;
         if (!buckets.has(idx)) buckets.set(idx, []);
-        buckets.get(idx).push({ mesh: m, face: f, sp: ps, uv: pc.flatMap(p => [p[3], p[4]]), z: pc.map(p => p[2]) });
+        buckets.get(idx).push({ mesh: m, face: f, sp: ps, uv: corners2(pc), z: pc.map(p => p[2]) });
       }
     }
     return [...buckets.keys()].sort((a, b) => a - b).flatMap(k => buckets.get(k));
@@ -66,8 +66,9 @@ export class SoejlerGeometry {
 }
 // perspective terms of a polygon's points (0x3cec0): w = 0.1 * 65535 / z, then u * w and v * w, all float32
 export function perspective(d) {
-  const w = d.z.map(z => E.toF32(E.div(r(W_SCALE), r(z), RC), RC));
-  return { w, uw: w.map((x, i) => E.toF32(E.mul(r(x), r(d.uv[2 * i]), RC), RC)), vw: w.map((x, i) => E.toF32(E.mul(r(x), r(d.uv[2 * i + 1]), RC), RC)) };
+  const times = (x, y) => { const p = x * y, q = up32(p, Math.abs(p) * EPS); return q === q ? q : f(E.mul(r(x), r(y), RC)); };
+  const w = d.z.map(z => { const q = W_SCALE / z, v = up32(q, Math.abs(q) * EPS); return v === v ? v : f(E.div(r(W_SCALE), r(z), RC)); });
+  return { w, uw: w.map((x, i) => times(x, d.uv[2 * i])), vw: w.map((x, i) => times(x, d.uv[2 * i + 1])) };
 }
 
 // edges of a convex polygon, top to bottom: walker +1 (left) and -1 (right). next() moves a walker to its next edge that crosses a
@@ -83,8 +84,7 @@ function edges(sp) {
       while (a !== bottom) {
         const b = (a + dir + n) % n, rows = Math.ceil(Y(b)) - Math.ceil(Y(a)), from = a; a = b;
         if (rows <= 0) continue;
-        const slope = f(E.div(sub(X(b), X(from)), sub(Y(b), Y(from)), RC));
-        return { rows, slope, x: f(add(mul(sub(Math.ceil(Y(from)), Y(from)), r(slope)), r(X(from)))) };
+        const slope = slopeUp(X(from), X(b), Y(from), Y(b)); return { rows, slope, x: startUp(X(from), Y(from), slope) };
       }
       return null;
     };
@@ -98,10 +98,12 @@ export function fillPolygon(surface, pitch, sp, colour) {
     if (!L && !(L = e.left())) return;
     if (!R && !(R = e.right())) return;
     const n = Math.min(L.rows, R.rows);
+    let lx = L.x, rx = R.x;
     for (let k = 0; k < n; k++, row += pitch) {
-      const a = Math.ceil(L.x), b = Math.ceil(R.x); if (b > a) surface.fill(colour, row + a, row + b);
-      L.x = f(add(r(L.x), r(L.slope))); R.x = f(add(r(R.x), r(R.slope)));
+      for (let p = row + Math.ceil(lx), q = row + Math.ceil(rx); p < q; p++) surface[p] = colour;
+      lx = plus32(lx, L.slope); rx = plus32(rx, R.slope);
     }
+    L.x = lx; R.x = rx;
     if (!(L.rows -= n)) L = null; if (!(R.rows -= n)) R = null;
   }
 }
@@ -121,6 +123,11 @@ export function mipChain(png) {
 }
 // level choice 0x48310: mean over the edges of (screen length^2 / texture length^2), first level whose threshold it reaches
 export function mipLevel({ sp, uv }) {
+  let near = 0, whole = true;   // in doubles, unless that is close to a threshold
+  for (let i = 0, j = sp.length - 2; i < sp.length; j = i, i += 2) {
+    const a = uv[i + 1] - uv[j + 1], b = uv[i] - uv[j], c = sp[i + 1] - sp[j + 1], d = sp[i] - sp[j]; if (a === 0 && b === 0) whole = false; near += (c * c + d * d) / (a * a + b * b);
+  }
+  if (whole) { near = 2 * near / sp.length; const l = LEVELS.find(k => near >= k.ratio); if (LEVELS.every(k => Math.abs(near - k.ratio) > 1e-6 * k.ratio)) return l; }
   const n = sp.length / 2, sq = x => mul(x, x); let sum = r(0);
   for (let i = 0, j = n - 1; i < n; j = i++) {
     const tex = add(sq(sub(uv[2 * i + 1], uv[2 * j + 1])), sq(sub(uv[2 * i], uv[2 * j])));
@@ -135,65 +142,104 @@ export function mipLevel({ sp, uv }) {
 // wide (8 rows high, fewer at an edge's end) and bilinear inside, stepped in 32.32 fixed point. Small polygons (area < 4) go to the
 // affine mapper 0x46210.
 const EIGHTH = r(0.125), ONE = r(1), WIDTH = 512, from = new Int32Array(8), to = new Int32Array(8);
+// The start of an 8 x 8 block at (bx, y): u, v at its corner, their steps along x (du, dv) and y (duy, dvy), and the change of du, dv per row, all float32.
+// `quickBlock` in doubles, NaN somewhere when that leaves a rounding open; `exactBlock` is the x87 chain. p: the planes of w, u * w, v * w as numbers
+const block = new Float64Array(8);
+const exactUp = x => { const q = sumUp32(x, 0); return q === q ? q : f(r(x)); };   // a double as float32
+function exactBlock(p, bx, y) {
+  const [wx, wy, w0, ux, uy, u0, vx, vy, v0] = p.map(r), Y0 = r(y), Y8 = r(y + 8);
+  const wy0 = mul(Y0, wy), uy0 = r(f(mul(Y0, uy))), vy0 = mul(Y0, vy), wy8 = r(f(mul(Y8, wy))), uy8 = r(f(mul(Y8, uy))), vy8 = r(f(mul(Y8, vy)));
+  const X0 = r(bx), X8 = r(bx + 8), over = (p, q) => r(f(mul(p, q)));
+  const wA = add(mul(X0, wx), w0), uA = add(mul(X0, ux), u0), vA = add(mul(X0, vx), v0);
+  const wB = add(w0, r(f(mul(X8, wx)))), uB = add(u0, r(f(mul(X8, ux)))), vB = add(v0, r(f(mul(X8, vx))));
+  const wBf = r(f(wB)), uBf = r(f(uB)), vBf = r(f(vB));
+  const i00 = E.div(ONE, add(wA, wy0), RC), u00 = over(r(f(add(uA, uy0))), i00), v00 = over(r(f(add(vA, vy0))), i00);
+  const i10 = E.div(ONE, add(wy0, wB), RC), u10 = mul(r(f(add(uB, uy0))), i10), v10 = mul(add(vy0, vB), i10);
+  const i01 = E.div(ONE, add(wA, wy8), RC), u01 = over(add(uA, uy8), i01), v01 = over(add(vA, vy8), i01);
+  const i11 = E.div(ONE, add(wBf, wy8), RC), u11 = mul(add(uBf, uy8), i11), v11 = mul(add(vBf, vy8), i11);
+  const eighth = (p, q) => f(mul(E.sub(p, q, RC), EIGHTH));
+  const du = eighth(u10, u00), dv = eighth(v10, v00);
+  const duy = r(eighth(u01, u00)), dvy = r(eighth(v01, v00)), twist = (p, q, d0) => r(f(mul(E.sub(mul(E.sub(p, q, RC), EIGHTH), r(d0), RC), EIGHTH)));
+  const duu = twist(u11, u01, du), dvv = twist(v11, v01, dv);
+  block[0] = f(u00); block[1] = f(v00); block[2] = du; block[3] = dv; block[4] = duy.h; block[5] = dvy.h; block[6] = duu.h; block[7] = dvv.h;
+}
+const { abs } = Math;
+// what a row of blocks shares: the parts of the planes that depend on y
+const band = { wy0: 0, uy0: 0, vy0: 0, wy8: 0, uy8: 0, vy8: 0 };
+function startBand(p, y) { band.wy0 = y * p[1]; band.uy0 = exactUp(y * p[4]); band.vy0 = y * p[7]; band.wy8 = exactUp((y + 8) * p[1]); band.uy8 = exactUp((y + 8) * p[4]); band.vy8 = exactUp((y + 8) * p[7]); }
+function quickBlock(p, bx) {
+  const { wy0, uy0, vy0, wy8, uy8, vy8 } = band, w0 = p[2], u0 = p[5], v0 = p[8];
+  const wa = bx * p[0], ua = bx * p[3], va = bx * p[6], wb = exactUp((bx + 8) * p[0]), ub = exactUp((bx + 8) * p[3]), vb = exactUp((bx + 8) * p[6]);
+  const mw = abs(wa) + abs(w0), mu = abs(ua) + abs(u0), mv = abs(va) + abs(v0), nw = abs(wb) + abs(w0), nu = abs(ub) + abs(u0), nv = abs(vb) + abs(v0);
+  const wA = wa + w0, uA = ua + u0, vA = va + v0, wB = w0 + wb, uB = u0 + ub, vB = v0 + vb, wBf = sumUp32(w0, wb), uBf = sumUp32(u0, ub), vBf = sumUp32(v0, vb);
+  // 1 / w at the four corners, and the relative error of each
+  const i00 = 1 / (wA + wy0), i10 = 1 / (wy0 + wB), i01 = 1 / (wA + wy8), i11 = 1 / (wBf + wy8);
+  const e00 = ((mw + abs(wy0)) * abs(i00) + 1) * TIGHT, e10 = ((nw + abs(wy0)) * abs(i10) + 1) * TIGHT, e01 = ((mw + abs(wy8)) * abs(i01) + 1) * TIGHT, e11 = ((abs(wBf) + abs(wy8)) * abs(i11) + 1) * TIGHT;
+  const pu = sum3Up32(ua, u0, uy0) * i00, pv = sum3Up32(va, v0, vy0) * i00, u00 = up32(pu, abs(pu) * e00), v00 = up32(pv, abs(pv) * e00);
+  const u10 = sum3Up32(u0, ub, uy0) * i10, v10 = (vy0 + vB) * i10, eu10 = abs(u10) * e10, ev10 = (nv + abs(vy0)) * abs(i10) * TIGHT + abs(v10) * e10;
+  const qu = (uA + uy8) * i01, qv = (vA + vy8) * i01, u01 = up32(qu, (mu + abs(uy8)) * abs(i01) * TIGHT + abs(qu) * e01), v01 = up32(qv, (mv + abs(vy8)) * abs(i01) * TIGHT + abs(qv) * e01);
+  const u11 = (uBf + uy8) * i11, v11 = (vBf + vy8) * i11, eu11 = (abs(uBf) + abs(uy8)) * abs(i11) * TIGHT + abs(u11) * e11, ev11 = (abs(vBf) + abs(vy8)) * abs(i11) * TIGHT + abs(v11) * e11;
+  const du = up32((u10 - u00) * 0.125, eu10 + (abs(u10) + abs(u00)) * TIGHT), dv = up32((v10 - v00) * 0.125, ev10 + (abs(v10) + abs(v00)) * TIGHT);
+  const duy = sumUp32(u01, -u00) * 0.125, dvy = sumUp32(v01, -v00) * 0.125;
+  const duu = up32(((u11 - u01) * 0.125 - du) * 0.125, eu11 + (abs(u11) + abs(u01) + abs(du)) * TIGHT), dvv = up32(((v11 - v01) * 0.125 - dv) * 0.125, ev11 + (abs(v11) + abs(v01) + abs(dv)) * TIGHT);
+  block[0] = u00; block[1] = v00; block[2] = du; block[3] = dv; block[4] = duy; block[5] = dvy; block[6] = duu; block[7] = dvv;
+  const all = u00 + v00 + du + dv + duy + dvy + duu + dvv; return all === all;
+}
+const planes = new Float64Array(9);   // dw/dx, dw/dy, w at (0, 0), then the same for u * w and v * w
 export function drawPerspective(surface, pitch, d, tex, level) {
   const { sp } = d, n = sp.length / 2, X = i => sp[2 * i], Y = i => sp[2 * i + 1], P = d.plane || perspective(d), { mask, offset } = level, unit = 2 ** (32 - level.level);
-  let area = 0, best = -1, at = 0;   // the three consecutive points with the largest triangle
-  for (let i = 0; i < n - 2; i++) {
-    const s = E.toF64(E.sub(mul(sub(Y(i + 1), Y(i + 2)), sub(X(i), X(i + 2))), mul(sub(X(i + 1), X(i + 2)), sub(Y(i), Y(i + 2))), RC), RC);
-    if (Math.abs(s) > best) { best = Math.abs(s); area = s; at = i; }
-  }
+  let best = -1, at = 0, area = 0, exact = false;   // the three consecutive points with the largest triangle
+  const areaOf = i => E.toF64(E.sub(mul(sub(Y(i + 1), Y(i + 2)), sub(X(i), X(i + 2))), mul(sub(X(i + 1), X(i + 2)), sub(Y(i), Y(i + 2))), RC), RC);
+  let loose = 1;   // size of the area's two products against the area itself
+  if (n === 3) { const p = (sp[3] - sp[5]) * (sp[0] - sp[4]), q = (sp[2] - sp[4]) * (sp[1] - sp[5]); area = p - q; best = abs(area); loose = (abs(p) + abs(q)) / best; }
+  if (n > 3 || !(best > 4.0001) && !(best < 3.9999) || !(loose < 2 ** 20)) { best = -1; loose = 1; exact = true; for (let i = 0; i < n - 2; i++) { const s = areaOf(i); if (abs(s) > best) { best = abs(s); area = s; at = i; } } }
   if (best < 4) { drawTextured(surface, pitch, sp, d.uv, tex, 'copy', RC, level); return; }
-  const inv = r(E.toF64(E.div(ONE, r(area), RC), RC)), minus = E.neg(inv), a = at, b = at + 1, c = at + 2;
-  const y12 = sub(Y(b), Y(c)), y02 = sub(Y(a), Y(c)), x12 = r(f(sub(X(b), X(c)))), x02 = r(f(sub(X(a), X(c))));
+  const a = at, b = at + 1, c = at + 2, inv = 1 / area, y12 = Y(b) - Y(c), y02 = Y(a) - Y(c), x12 = plus32(X(b), -X(c)), x02 = plus32(X(a), -X(c));
   // plane of attribute W: [dW/dx, dW/dy, W at (0, 0)]. `kept` = differences the original reloads as float32 for dW/dy
-  const plane = (W, kept) => {
-    const d0 = sub(W[a], W[c]), d1 = sub(W[b], W[c]), k0 = kept & 1 ? r(f(d0)) : d0, k1 = kept & 2 ? r(f(d1)) : d1;
-    const dx = f(mul(E.sub(mul(d0, y12), mul(d1, y02), RC), inv)), dy = f(mul(E.sub(mul(k0, x12), mul(k1, x02), RC), minus));
-    return [r(dx), r(dy), r(f(E.sub(E.sub(r(W[a]), mul(r(X(a)), r(dx)), RC), mul(r(Y(a)), r(dy)), RC)))];
+  const plane = (W, kept, to) => {
+    const d0 = W[a] - W[c], d1 = W[b] - W[c], k0 = kept & 1 ? plus32(W[a], -W[c]) : d0, k1 = kept & 2 ? plus32(W[b], -W[c]) : d1;
+    const p = d0 * y12, q = d1 * y02, s = k0 * x12, t = k1 * x02, gx = (p - q) * inv, gy = (t - s) * inv;
+    const dx = up32(gx, ((abs(p) + abs(q)) * abs(inv) + abs(gx) * loose) * EPS), dy = up32(gy, ((abs(s) + abs(t)) * abs(inv) + abs(gy) * loose) * EPS);
+    const px = X(a) * dx, py = Y(a) * dy, z = up32(W[a] - px - py, (abs(W[a]) + abs(px) + abs(py)) * EPS);
+    if (z === z) { planes[to] = dx; planes[to + 1] = dy; planes[to + 2] = z; } else exactPlane(W, kept, to);
   };
-  const [wx, wy, w0] = plane(P.w, 0), [ux, uy, u0] = plane(P.uw, 2), [vx, vy, v0] = plane(P.vw, 3);
-  const fx = x => fixed(x, unit), e = edges(sp); let y = e.y, L = null, R = null;
+  const exactPlane = (W, kept, to) => {
+    if (!exact) { area = areaOf(at); exact = true; }
+    const inv = r(E.toF64(E.div(ONE, r(area), RC), RC)), minus = E.neg(inv), y12 = sub(Y(b), Y(c)), y02 = sub(Y(a), Y(c));
+    const d0 = sub(W[a], W[c]), d1 = sub(W[b], W[c]), k0 = kept & 1 ? r(f(d0)) : d0, k1 = kept & 2 ? r(f(d1)) : d1;
+    const dx = f(mul(E.sub(mul(d0, y12), mul(d1, y02), RC), inv)), dy = f(mul(E.sub(mul(k0, r(x12)), mul(k1, r(x02)), RC), minus));
+    planes[to] = dx; planes[to + 1] = dy; planes[to + 2] = f(E.sub(E.sub(r(W[a]), mul(r(X(a)), r(dx)), RC), mul(r(Y(a)), r(dy)), RC));
+  };
+  plane(P.w, 0, 0); plane(P.uw, 2, 3); plane(P.vw, 3, 6);
+  const e = edges(sp); let y = e.y, L = null, R = null;
   for (;;) {
     if (!L && !(L = e.left())) return;
     if (!R && !(R = e.right())) return;
-    const h = Math.min(L.rows, R.rows, 8), lEnd = f(add(mul(r(h), r(L.slope)), r(L.x))), rEnd = f(add(mul(r(h), r(R.slope)), r(R.x)));
+    const h = Math.min(L.rows, R.rows, 8), lEnd = endOf(L, h), rEnd = endOf(R, h);
     const lMin = Math.ceil(L.slope <= 0 ? lEnd : L.x), lMax = Math.ceil(L.slope <= 0 ? L.x : lEnd), rMax = Math.ceil(R.slope >= 0 ? rEnd : R.x), rMin = Math.ceil(R.slope >= 0 ? R.x : rEnd);
-    const end = Math.min(rMax + 1, WIDTH), Y0 = r(y), Y8 = r(y + 8);
-    for (let k = 0, xl = L.x, xr = R.x; k < h; k++) { from[k] = Math.ceil(xl); to[k] = Math.ceil(xr); xl = f(add(r(xl), r(L.slope))); xr = f(add(r(xr), r(R.slope))); }   // the pixels of each row
-    const wy0 = mul(Y0, wy), uy0 = r(f(mul(Y0, uy))), vy0 = mul(Y0, vy), wy8 = r(f(mul(Y8, wy))), uy8 = r(f(mul(Y8, uy))), vy8 = r(f(mul(Y8, vy)));
+    const end = Math.min(rMax + 1, WIDTH);
+    for (let k = 0, xl = L.x, xr = R.x; k < h; k++) { from[k] = Math.ceil(xl); to[k] = Math.ceil(xr); xl = plus32(xl, L.slope); xr = plus32(xr, R.slope); }   // the pixels of each row
+    startBand(planes, y);
     for (let bx = Math.max(lMin, 0) & ~7; bx < end; bx += 8) {
       const inside = bx > lMax && bx + 8 < rMin; let rows = h;   // up to the last row with a pixel in this block; blocks do not depend on each other
       if (!inside) while (rows && Math.min(bx + 8, to[rows - 1]) <= Math.max(bx, from[rows - 1])) rows--;
       if (!rows) continue;
-      const X0 = r(bx), X8 = r(bx + 8), over = (p, q) => r(f(mul(p, q)));
-      const wA = add(mul(X0, wx), w0), uA = add(mul(X0, ux), u0), vA = add(mul(X0, vx), v0);
-      const wB = add(w0, r(f(mul(X8, wx)))), uB = add(u0, r(f(mul(X8, ux)))), vB = add(v0, r(f(mul(X8, vx))));
-      const wBf = r(f(wB)), uBf = r(f(uB)), vBf = r(f(vB));
-      const i00 = E.div(ONE, add(wA, wy0), RC), u00 = over(r(f(add(uA, uy0))), i00), v00 = over(r(f(add(vA, vy0))), i00);
-      const i10 = E.div(ONE, add(wy0, wB), RC), u10 = mul(r(f(add(uB, uy0))), i10), v10 = mul(add(vy0, vB), i10);
-      const i01 = E.div(ONE, add(wA, wy8), RC), u01 = over(add(uA, uy8), i01), v01 = over(add(vA, vy8), i01);
-      const i11 = E.div(ONE, add(wBf, wy8), RC), u11 = mul(add(uBf, uy8), i11), v11 = mul(add(vBf, vy8), i11);
-      const eighth = (p, q) => f(mul(E.sub(p, q, RC), EIGHTH));
-      let du = eighth(u10, u00), dv = eighth(v10, v00), u = f(u00), v = f(v00);
-      const duy = r(eighth(u01, u00)), dvy = r(eighth(v01, v00)), twist = (p, q, d0) => r(f(mul(E.sub(mul(E.sub(p, q, RC), EIGHTH), r(d0), RC), EIGHTH)));
-      const duu = twist(u11, u01, du), dvv = twist(v11, v01, dv), [duI, duF] = fx(r(du)), [dvI, dvF] = fx(r(dv));
+      if (!quickBlock(planes, bx)) exactBlock([...planes], bx, y);
+      let u = block[0], v = block[1], du = block[2], dv = block[3]; const duy = block[4], dvy = block[5], duu = block[6], dvv = block[7], stepU = start40(du, unit), stepV = start40(dv, unit);   // the step between pixels stays that of the block's first row
       for (let k = 0, row = y * pitch + bx; k < rows; k++, row += pitch) {
         const lead = inside ? 0 : Math.max(0, from[k] - bx), count = inside ? 8 : 8 - lead - Math.max(0, bx + 8 - to[k]);
-        if (count > 0) {
-          let [uI, uF] = fx(inside ? r(u) : add(mul(r(lead), r(du)), r(u))), [vI, vF] = fx(inside ? r(v) : r(f(add(mul(r(lead), r(dv)), r(v)))));
-          for (let p = row + lead, q = p + count; p < q; p++) {
-            surface[p] = tex[offset + ((vI << 8 | uI) & mask)];
-            uF += duF; uI += duI; if (uF >= 4294967296) { uF -= 4294967296; uI++; } uI &= 255;
-            vF += dvF; vI += dvI; if (vF >= 4294967296) { vF -= 4294967296; vI++; } vI &= 255;
-          }
-        }
+        if (count > 0) copyRow(surface, row + lead, row + lead + count, lead ? firstU(lead, du, u, unit) : start40(u, unit), start40(lead ? plus32(lead * dv, v) : v, unit), stepU, stepV, tex, mask, offset);
         if (k + 1 === rows) break;
-        u = f(add(r(u), duy)); v = f(add(r(v), dvy)); du = f(add(r(du), duu)); dv = f(add(r(dv), dvv));
+        u = plus32(u, duy); v = plus32(v, dvy); du = plus32(du, duu); dv = plus32(dv, dvv);
       }
     }
     L.x = lEnd; R.x = rEnd; y += h; if (!(L.rows -= h)) L = null; if (!(R.rows -= h)) R = null;
   }
 }
+const endOf = (edge, h) => plus32(h * edge.slope, edge.x);   // the edge's x, h rows further on
+const firstU = (lead, du, u, unit) => {   // lead * du + u in fixed point, rounded up once
+  const a = lead * du, s = a + u, t = s - a; return (a - (s - t)) + (u - t) === 0 ? start40(s, unit) : fixed40(add(mul(r(lead), r(du)), r(u)), unit);
+};
 
 // ---- the part ----
 const packed = Q => Uint32Array.from({ length: 256 }, (_, i) => Q[3 * i] << 16 | Q[3 * i + 1] << 8 | Q[3 * i + 2]);

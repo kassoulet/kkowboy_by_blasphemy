@@ -2,13 +2,15 @@
 // matrix.js) computed with the 64-bit x87 model (fpu64.js) and a rounding mode rc, for the code that runs after the switch to
 // 64-bit precision (slot 3 on). Each result element is an x87 chain stored once as float32 by rc.
 import * as E from '../fpu64.js';
-const r = x => E.ext(x);
+import { EPS, store32 } from '../round.js';
+const r = x => E.ext(x), { abs } = Math;
 export const identity = () => { const m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; };
 // A * B (0x43b50): ((a1*b4c + a0*b0c) + a2*b8c) + a3*b12c
 export function multiply(A, B, rc) {
   const R = new Float32Array(16);
   for (let col = 0; col < 4; col++) for (let row = 0; row < 4; row++) {
-    const a = row * 4;
+    const a = row * 4, p1 = A[a + 1] * B[4 + col], p0 = A[a] * B[col], p2 = A[a + 2] * B[8 + col], p3 = A[a + 3] * B[12 + col];   // exact in a double
+    const quick = store32(p1 + p0 + p2 + p3, (abs(p1) + abs(p0) + abs(p2) + abs(p3)) * EPS, rc); if (quick === quick) { R[a + col] = quick; continue; }
     let v = E.add(E.mul(r(A[a + 1]), r(B[4 + col]), rc), E.mul(r(A[a]), r(B[col]), rc), rc);
     v = E.add(v, E.mul(r(A[a + 2]), r(B[8 + col]), rc), rc); v = E.add(v, E.mul(r(A[a + 3]), r(B[12 + col]), rc), rc);
     R[a + col] = E.toF32(v, rc);
@@ -24,7 +26,11 @@ export function translate(x, y, z) { const m = identity(); m[12] = x; m[13] = y;
 export function scale(s) { const m = identity(); m[0] = m[5] = m[10] = s; return m; }   // 0x43f80
 // p * M for p = (x, y, z, 1) (0x3ae50)
 export function transform(M, x, y, z, rc, out) {
-  for (let c = 0; c < 3; c++) out[c] = E.toF32(E.add(E.add(E.add(E.mul(r(y), r(M[4 + c]), rc), E.mul(r(x), r(M[c]), rc), rc), E.mul(r(z), r(M[8 + c]), rc), rc), r(M[12 + c]), rc), rc);
+  for (let c = 0; c < 3; c++) {
+    const p1 = y * M[4 + c], p0 = x * M[c], p2 = z * M[8 + c], p3 = M[12 + c];
+    const quick = store32(p1 + p0 + p2 + p3, (abs(p1) + abs(p0) + abs(p2) + abs(p3)) * EPS, rc);
+    out[c] = quick === quick ? quick : E.toF32(E.add(E.add(E.add(E.mul(r(y), r(M[4 + c]), rc), E.mul(r(x), r(M[c]), rc), rc), E.mul(r(z), r(M[8 + c]), rc), rc), r(M[12 + c]), rc), rc);
+  }
   return out;
 }
 // 0x44180: the matrix with its first three columns scaled to unit length: M * scale(1/|col0|, 1/|col1|, 1/|col2|), each length

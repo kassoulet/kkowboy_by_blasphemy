@@ -8,6 +8,7 @@
 import * as E from '../fpu64.js';
 import { multiply, rotateX, rotateY, translate } from '../three/matrix64.js';
 import { pow64 } from './glenz.js';
+import { EPS, sum32 } from '../round.js';
 const r = x => E.ext(x);
 
 // part state: flash amplitude/rate/time (+0x1c, +0x24, +0x14), background picture counter (0x776918), camera height (0x77691c)
@@ -46,7 +47,7 @@ export function camera(tl, height) {
 // 0x3b5c0: (u, v) = f32(n'x * 128 + 128), f32(n'y * 128 + 128) (+0x38, +0x3c)
 import { normaliseColumns, rotationPart, transform } from '../three/matrix64.js';
 export function envCoords(W, vertexNormals, out, rc = 0) {
-  const R = rotationPart(normaliseColumns(W, rc)), q = [0, 0, 0], K = r(128), coord = v => E.toF32(E.add(E.mul(r(v), K, rc), K, rc), rc);
+  const R = rotationPart(normaliseColumns(W, rc)), q = [0, 0, 0], K = r(128), coord = v => { const s = sum32(v * 128, 128, rc); return s === s ? s : E.toF32(E.add(E.mul(r(v), K, rc), K, rc), rc); };
   for (let i = 0; i < vertexNormals.length / 3; i++) {
     transform(R, vertexNormals[3 * i], vertexNormals[3 * i + 1], vertexNormals[3 * i + 2], rc, q);
     out[2 * i] = coord(q[0]); out[2 * i + 1] = coord(q[1]);
@@ -63,9 +64,12 @@ import { load3ds } from '../three/load3ds.js';
 import { localMatrix } from '../three/keyframer.js';
 import { bakeMesh, weld, normals } from '../three/mesh.js';
 import * as X53 from '../fpu53.js';
-import { vertexLengths, breathe, projection, cameraSpace, project, frontFaces, outcode, clipPolygon, drawFlat } from './glenz.js';
-const SCALE_X = 0.4140625, SCALE_Y = 0.5520833134651184, DEPTH_SCALE = Math.fround(4096 / 450), THIRD = Math.fround(1 / 3);
+import { vertexLengths, breathe, projection, cameraSpace, project, frontFaces, outcode, clipPolygon, drawFlat, depthOf, placeOf, plus32, slopeUp, startUp } from './glenz.js';
+const SCALE_X = 0.4140625, SCALE_Y = 0.5520833134651184, DEPTH_SCALE = Math.fround(4096 / 450);
 export const DRAWERS = [0x466f0, 0x45500, 0x483e0];   // Box01, Box02, Box03
+// one outcode per vertex; and the texture coordinates of a list of points, in a row
+export const outcodes = cs => { const C = new Uint8Array(cs.length / 3); for (let i = 0; i < C.length; i++) C[i] = outcode(cs[3 * i], cs[3 * i + 1], cs[3 * i + 2]); return C; };
+export const corners2 = pc => { const a = []; for (const p of pc) a.push(p[3], p[4]); return a; };
 export class AmokkGeometry {
   constructor(amokk3ds) {
     const s3 = load3ds(amokk3ds);
@@ -85,21 +89,20 @@ export class AmokkGeometry {
       const cs = cameraSpace(multiply(b.local, projection(C, SCALE_X, SCALE_Y), 0), b.pos, b.cs);
       const sp = project(cs, b.sp, 256, 192, 255.5, 191.5), faces = b.faces;
       const uv = bi === 1 ? null : envCoords(b.W, b.vn, b.uv);   // Box02 is flat shaded
-      const corner = v => uv ? [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2], uv[2 * v], uv[2 * v + 1]] : [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]];
+      const corner = v => uv ? [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2], uv[2 * v], uv[2 * v + 1]] : [cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]], codes = outcodes(cs);
       for (const f of frontFaces(cs, faces)) {
-        const vi = [faces[4 * f], faces[4 * f + 1], faces[4 * f + 2]], codes = vi.map(v => outcode(cs[3 * v], cs[3 * v + 1], cs[3 * v + 2]));
-        if (codes[0] & codes[1] & codes[2]) continue;
-        let pc, ps;
-        if (!(codes[0] | codes[1] | codes[2])) { pc = vi.map(corner); ps = vi.flatMap(v => [sp[2 * v], sp[2 * v + 1]]); }
+        const a = faces[4 * f], b = faces[4 * f + 1], c = faces[4 * f + 2], A = codes[a], B = codes[b], K = codes[c];
+        if (A & B & K) continue;
+        const pc = A | B | K ? clipPolygon([corner(a), corner(b), corner(c)]) : [corner(a), corner(b), corner(c)]; let ps;
+        if (!(A | B | K)) ps = [sp[2 * a], sp[2 * a + 1], sp[2 * b], sp[2 * b + 1], sp[2 * c], sp[2 * c + 1]];
         else {
-          pc = clipPolygon(vi.map(corner)); if (!pc) continue;
+          if (!pc) continue;
           ps = [...project(Float32Array.from(pc.flatMap(p => p.slice(0, 3))), new Float32Array(2 * pc.length), 256, 192, 255.5, 191.5)];
         }
-        const depth = E.toF32(E.mul(E.add(E.add(r(pc[0][2]), r(pc[1][2]), 0), r(pc[2][2]), 0), r(THIRD), 0), 0);
-        const idx = E.roundInt(E.sub(r(4095), E.mul(r(DEPTH_SCALE), r(depth), 0), 0), 0);
+        const depth = depthOf(pc[0][2], pc[1][2], pc[2][2], 0), idx = placeOf(depth, DEPTH_SCALE, 0);
         if (idx < 0 || idx >= 0x1000) continue;
         if (!buckets.has(idx)) buckets.set(idx, []);
-        buckets.get(idx).push({ box: bi, face: f, cs: pc, sp: ps, uv: uv && pc.flatMap(p => [p[3], p[4]]), depth });
+        buckets.get(idx).push({ box: bi, face: f, cs: pc, sp: ps, uv: uv && corners2(pc), depth });
       }
     });
     return [...buckets.keys()].sort((a, b) => a - b).flatMap(k => buckets.get(k));
@@ -125,55 +128,62 @@ export const gradient = (X, Y, W, inv, unit) => fixed(E.mul(E.sub(E.mul(E.sub(r(
 // force when the drawer starts (its area and 1/area are computed before its fldcw 0xb3f): 0 for the first draw after 0x3d000's
 // finit, 2 after another drawer.
 // mip (mode 'copy' only, slot 8): { level, mask, offset }: coordinates divided by 2^level, texel index masked, first texel of the level.
+const TWO40 = 2 ** 40, PART = 2 ** -32, WRAP = 2 ** -40;
+// 8 integer bits and 32 fraction bits in one double
+export const wrap40 = d => d - Math.floor(d * WRAP) * TWO40;
+export const fixed40 = (ext, unit) => { const [whole, part] = fixed(ext, unit); return whole * TWO32 + part; };
+export const start40 = (v, unit) => { const d = v * unit; return d < 2 ** 50 && d > -(2 ** 50) ? wrap40(Math.ceil(d)) : fixed40(r(v), unit); };
 export function drawTextured(surface, pitch, pts, uv, tex, mode, rcBefore, { level = 0, mask = 0xffff, offset = 0 } = {}) {
-  const unit = TWO32 / 2 ** level;
-  const n = pts.length / 2, X = i => pts[2 * i], Y = i => pts[2 * i + 1], U = i => uv[2 * i], V = i => uv[2 * i + 1], rb = rcBefore;
-  const area = E.toF64(E.sub(E.mul(E.sub(r(Y(1)), r(Y(2)), rb), E.sub(r(X(0)), r(X(2)), rb), rb),
-    E.mul(E.sub(r(X(1)), r(X(2)), rb), E.sub(r(Y(0)), r(Y(2)), rb), rb), rb), rb);
-  if (area === 0) return false;   // no fldcw either
-  const inv = E.toF64(E.div(r(1), r(area), rb), rb), rc = 2, f = x => E.toF32(x, rc);
-  const [duI, duF] = gradient(X, Y, U, inv, unit), [dvI, dvF] = gradient(X, Y, V, inv, unit);
+  const unit = TWO32 / 2 ** level, n = pts.length / 2, X = i => pts[2 * i], Y = i => pts[2 * i + 1], U = i => uv[2 * i], V = i => uv[2 * i + 1], rb = rcBefore;
+  const y12 = pts[3] - pts[5], y02 = pts[1] - pts[5], p = y12 * (pts[0] - pts[4]), q = (pts[2] - pts[4]) * y02, near = p - q, size = Math.abs(p) + Math.abs(q);
+  // 1 / area as the drawer stores it, a double: only needed when the plain calculation leaves the gradient open
+  let exact = 0; const inverse = () => {
+    if (exact) return exact;
+    const area = E.toF64(E.sub(E.mul(E.sub(r(Y(1)), r(Y(2)), rb), E.sub(r(X(0)), r(X(2)), rb), rb), E.mul(E.sub(r(X(1)), r(X(2)), rb), E.sub(r(Y(0)), r(Y(2)), rb), rb), rb), rb);
+    return exact = area === 0 ? NaN : E.toF64(E.div(r(1), r(area), rb), rb);
+  };
+  const clear = Math.abs(near) > size * 2 ** -30; if (!clear) { inverse(); if (exact !== exact) return false; }   // no area: no fldcw either
+  const inv = 1 / near, loose = size / Math.abs(near) + 1, along = (W, w0, w1, w2) => {
+    if (clear) {
+      const a = y12 * (w0 - w2), b = (w1 - w2) * y02, g = (a - b) * inv * unit, e = ((Math.abs(a) + Math.abs(b)) * Math.abs(inv) * unit + Math.abs(g) * loose) * EPS, D = Math.ceil(g - e);
+      if (D === Math.ceil(g + e) && Math.abs(g) < 2 ** 48) return wrap40(D);
+    }
+    const [whole, part] = gradient(X, Y, W, inverse(), unit); return whole * TWO32 + part;
+  };
+  const du = along(U, uv[0], uv[2], uv[4]), dv = along(V, uv[1], uv[3], uv[5]);
   let top = 0, bottom = 0, minY = Y(0), maxY = Y(0);
   for (let i = 1; i < n; i++) { if (Y(i) < minY) { minY = Y(i); top = i; } else if (Y(i) > maxY) { maxY = Y(i); bottom = i; } }
   if (top === bottom) return true;
-  let row = Math.ceil(minY) * pitch;
-  const wrap = i => (i + n) % n;
-  const slope = (W, a, b) => f(E.div(E.sub(r(W(b)), r(W(a)), rc), E.sub(r(Y(b)), r(Y(a)), rc), rc));
-  const start = (W, s, a) => f(E.add(E.mul(E.sub(r(Math.ceil(Y(a))), r(Y(a)), rc), r(s), rc), r(W(a)), rc));
-  let li = top, ri = top, lh = 0, rh = 0, lx = 0, ls = 0, lu = 0, lus = 0, lv = 0, lvs = 0, rx = 0, rs = 0;
+  const paint = mode === 'copy' ? copyRow : addRow; let row = Math.ceil(minY) * pitch, li = top, ri = top, lh = 0, rh = 0, lx = 0, ls = 0, lu = 0, lus = 0, lv = 0, lvs = 0, rx = 0, rs = 0;
   for (;;) {
     while (lh <= 0) {   // walker 1: +1 round the polygon, carries x, u, v
       if (li === bottom) return true;
-      const nx = wrap(li + 1); lh = Math.ceil(Y(nx)) - Math.ceil(Y(li));
-      if (lh > 0) { ls = slope(X, li, nx); lx = start(X, ls, li); lus = slope(U, li, nx); lu = start(U, lus, li); lvs = slope(V, li, nx); lv = start(V, lvs, li); }
-      li = nx;
+      const a = li, b = li + 1 === n ? 0 : li + 1, ya = Y(a), yb = Y(b); lh = Math.ceil(yb) - Math.ceil(ya); li = b;
+      if (lh > 0) { ls = slopeUp(X(a), X(b), ya, yb); lx = startUp(X(a), ya, ls); lus = slopeUp(U(a), U(b), ya, yb); lu = startUp(U(a), ya, lus); lvs = slopeUp(V(a), V(b), ya, yb); lv = startUp(V(a), ya, lvs); }
     }
-    while (rh <= 0) { const nx = wrap(ri - 1); rh = Math.ceil(Y(nx)) - Math.ceil(Y(ri)); if (rh > 0) { rs = slope(X, ri, nx); rx = start(X, rs, ri); } ri = nx; }
+    while (rh <= 0) { const a = ri, b = ri === 0 ? n - 1 : ri - 1; rh = Math.ceil(Y(b)) - Math.ceil(Y(a)); if (rh > 0) { rs = slopeUp(X(a), X(b), Y(a), Y(b)); rx = startUp(X(a), Y(a), rs); } ri = b; }
     const cnt = Math.min(lh, rh); lh -= cnt; rh -= cnt;
     for (let k = 0; k < cnt; k++) {
       const xs = Math.ceil(lx), xe = Math.ceil(rx);
-      if (xe > xs) {
-        let uI, uF, vI, vF;
-        { const D = Math.ceil(lu * unit), hi = Math.floor(D / TWO32); uI = hi & 0xff; uF = D - hi * TWO32; }
-        { const D = Math.ceil(lv * unit), hi = Math.floor(D / TWO32); vI = hi & 0xff; vF = D - hi * TWO32; }
-        for (let x = xs, p = row + xs; x < xe; x++, p++) {
-          const t = tex[mode === 'copy' ? ((vI << 8 | uI) & mask) + offset : (vI << 8 | uI)];
-          let s = uF + duF; const cu = s >= TWO32 ? 1 : 0; uF = s - cu * TWO32;
-          s = vF + dvF; const cv = s >= TWO32 ? 1 : 0; vF = s - cv * TWO32;
-          if (mode === 'copy') surface[p] = t;
-          else {
-            const d = surface[p];
-            let b = (t & 0xff) + (d & 0xff), g = ((t >>> 8) & 0xff) + ((d >>> 8) & 0xff), rr = ((t >>> 16) & 0xff) + ((d >>> 16) & 0xff);
-            const mb = b > 0xff ? 0xff : 0, mg = g > 0xff ? 0xff : 0, mr = rr > 0xff ? 0xff : 0; b = (b & 0xff) | mb; g = (g & 0xff) | mg; rr = (rr & 0xff) | mr;
-            surface[p] = ((t & 0xff000000) | rr << 16 | g << 8 | b) >>> 0;
-            uF = uF - (uF & 0xffff) + (mg << 8 | mr);   // sbb dl,dl (blue, then red) and sbb dh,dh (green) clobber the u fraction's low bytes
-          }
-          uI = (uI + duI + cu) & 0xff; vI = (vI + dvI + cv) & 0xff;
-        }
-      }
-      lx = f(E.add(r(lx), r(ls), rc)); rx = f(E.add(r(rx), r(rs), rc)); lu = f(E.add(r(lu), r(lus), rc)); lv = f(E.add(r(lv), r(lvs), rc));
-      row += pitch;
+      if (xe > xs) paint(surface, row + xs, row + xe, start40(lu, unit), start40(lv, unit), du, dv, tex, mask, offset);
+      lx = plus32(lx, ls); rx = plus32(rx, rs); lu = plus32(lu, lus); lv = plus32(lv, lvs); row += pitch;
     }
+  }
+}
+export function copyRow(surface, p, end, u, v, du, dv, tex, mask, offset) {
+  for (; p < end; p++) {
+    surface[p] = tex[(((v * PART | 0) << 8 | u * PART | 0) & mask) + offset];
+    u += du; if (u >= TWO40) u -= TWO40; v += dv; if (v >= TWO40) v -= TWO40;
+  }
+}
+function addRow(surface, p, end, u, v, du, dv, tex) {
+  for (; p < end; p++) {
+    const t = tex[(v * PART | 0) << 8 | u * PART | 0], d = surface[p];
+    u += du; if (u >= TWO40) u -= TWO40; v += dv; if (v >= TWO40) v -= TWO40;
+    let b = (t & 0xff) + (d & 0xff), g = ((t >>> 8) & 0xff) + ((d >>> 8) & 0xff), rr = ((t >>> 16) & 0xff) + ((d >>> 16) & 0xff);
+    const mg = g > 0xff ? 0xff : 0, mr = rr > 0xff ? 0xff : 0; if (b > 0xff) b = 0xff; g = (g & 0xff) | mg; rr = (rr & 0xff) | mr;
+    surface[p] = (t & 0xff000000 | rr << 16 | g << 8 | b) >>> 0;
+    u += (mg << 8 | mr) - ((u | 0) & 0xffff);   // sbb dl,dl (blue, then red) and sbb dh,dh (green) clobber the u fraction's low bytes
   }
 }
 

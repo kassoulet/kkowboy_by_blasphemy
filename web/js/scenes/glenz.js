@@ -4,6 +4,7 @@
 // starts with finit (0x37f, round to nearest) until the next face drawer reloads 0xb3f. Arithmetic here uses fpu64.js pairs with
 // the rounding mode `rc` of the caller (2 = up).
 import * as E from '../fpu64.js';
+import { EPS, store32, sum32, sumUp32, up32, whole } from '../round.js';
 const r = x => E.ext(x);
 
 // vertex lengths (load 0x2f390, after the bake): |v| as float32, at the load-time control word 0x37f (rc 0)
@@ -27,7 +28,10 @@ export function layerScale(tl, layer, rc) {
 // every vertex pushed along its direction: v * ((|v| - 100) * s + 100) / |v|, stored as float32
 export function breathe(src, lengths, s, rc, out, ref = 100) {   // ref: 100 here, 40 in slot 4 (0x2c6e0)
   for (let i = 0; i < lengths.length; i++) {
-    const L = r(lengths[i]);
+    const l = lengths[i], far = (l - ref) * s, q = (far + ref) / l, e = (Math.abs(far) + ref) / l * EPS, x = src[3 * i] * q, y = src[3 * i + 1] * q, z = src[3 * i + 2] * q;
+    const x32 = store32(x, Math.abs(src[3 * i]) * e, rc), y32 = store32(y, Math.abs(src[3 * i + 1]) * e, rc), z32 = store32(z, Math.abs(src[3 * i + 2]) * e, rc);
+    if (x32 === x32 && y32 === y32 && z32 === z32) { out[3 * i] = x32; out[3 * i + 1] = y32; out[3 * i + 2] = z32; continue; }
+    const L = r(l);
     const k = E.div(E.add(E.mul(E.add(L, r(-ref), rc), r(s), rc), r(ref), rc), L, rc);
     for (let c = 0; c < 3; c++) out[3 * i + c] = E.toF32(E.mul(r(src[3 * i + c]), k, rc), rc);
   }
@@ -71,13 +75,18 @@ import { normaliseColumns, transform } from '../three/matrix64.js';
 export function lightVector(C, rc) { const N = normaliseColumns(C, rc); return [N[2], N[6], N[10]]; }
 const tbyte = (mant, exp) => { const h = Number(mant) * 2 ** (exp - 63), l = Number(mant - BigInt(Math.round(h * 2 ** (63 - exp)))) * 2 ** (exp - 63); return E.ext(h, l); };
 const HALF_PI_80 = tbyte(0xc90fdaa22168c000n, 0), PI_80 = tbyte(0xc90fdaa22168c000n, 1);
+const turned = [0, 0, 0];
 export function acos80(d, rc = 0) {
   const x = r(d), s = E.sub(r(1), E.mul(x, x, rc), rc);
   if (s.h === 0) return d > 0 ? r(0) : PI_80;
   return E.sub(HALF_PI_80, E.atan2(x, E.sqrt(s, rc)), rc);
 }
 export function shadeIndex(normal, R, L, rc = 0) {   // rc: slot 10 shades at round up
-  const n = transform(R, normal[0], normal[1], normal[2], rc, [0, 0, 0]);
+  const n = transform(R, normal[0], normal[1], normal[2], rc, turned), p1 = n[1] * L[1], p0 = n[0] * L[0], p2 = n[2] * L[2], v0 = p1 + p0 + p2;
+  if (v0 > -0.999999) {   // acos through Math.asin: good to about 1e-14, the index needs less
+    const c = store32(v0, (Math.abs(p1) + Math.abs(p0) + Math.abs(p2)) * EPS, rc), i = c < 0.999999 ? whole(128 - Math.asin(c) * 126 * 0.6366197723675814, 1e-9, rc) : NaN;
+    if (i === i) return i & 0xff;
+  }
   const dot = () => E.add(E.add(E.mul(r(n[1]), r(L[1]), rc), E.mul(r(n[0]), r(L[0]), rc), rc), E.mul(r(n[2]), r(L[2]), rc), rc);
   let d = dot();
   if (d.h > -1 || (d.h === -1 && d.l > 0)) { const f = E.toF32(d, rc); d = f < 1 ? E.toF32(dot(), rc) : 1; }
@@ -121,7 +130,7 @@ export function gradient64(pal, from, to, start, count, rc) {
   const v = [0, 1, 2].map(c => E.toF32(E.add(r(from[c]), r(0.5), rc), rc));
   for (let i = 0; i < count; i++) for (let c = 0; c < 3; c++) {
     pal[3 * (start + i) + c] = Math.trunc(v[c]) & 0xff;
-    v[c] = E.toF32(E.add(r(v[c]), r(d[c]), rc), rc);
+    const q = sum32(v[c], d[c], rc); v[c] = q === q ? q : E.toF32(E.add(r(v[c]), r(d[c]), rc), rc);
   }
   return pal;
 }
@@ -171,11 +180,23 @@ export function cameraSpace(M, positions, out, rc = 0) {
 // (faceDepth: 0x3cf50, (z0 + z1 + z2) * f32(1/3); only for scenes in sort mode 1, not this one: unchecked)
 export function project(cs, out, halfW = 256, halfH = 128, cx = 255.5, cy = 127.5, rc = 0) {
   for (let i = 0; i < cs.length / 3; i++) {
+    const inv = 1 / cs[3 * i + 2], u = halfW * cs[3 * i] * inv, w = halfH * cs[3 * i + 1] * inv, X = store32(u + cx, (Math.abs(u) + cx) * EPS, rc), Y = store32(cy - w, (Math.abs(w) + cy) * EPS, rc);
+    if (X === X && Y === Y) { out[2 * i] = X; out[2 * i + 1] = Y; continue; }
     const iz = E.div(r(1), r(cs[3 * i + 2]), rc);
     out[2 * i] = E.toF32(E.add(E.mul(E.mul(r(halfW), r(cs[3 * i]), rc), iz, rc), r(cx), rc), rc);
     out[2 * i + 1] = E.toF32(E.sub(r(cy), E.mul(E.mul(r(halfH), r(cs[3 * i + 1]), rc), iz, rc), rc), rc);
   }
   return out;
+}
+// depth of a face (0x3cf50) and its place in the draw list (0x3ed00): f32((z0 + z1 + z2) * f32(1/3)), then 4095 - scale * depth as an integer
+const THIRD = Math.fround(1 / 3);
+export function depthOf(z0, z1, z2, rc) {
+  const s = z0 + z1 + z2, q = store32(s * THIRD, (Math.abs(z0) + Math.abs(z1) + Math.abs(z2)) * EPS, rc);
+  return q === q ? q : E.toF32(E.mul(E.add(E.add(r(z0), r(z1), rc), r(z2), rc), r(THIRD), rc), rc);
+}
+export function placeOf(depth, scale, rc) {
+  const p = scale * depth, q = whole(4095 - p, (4095 + Math.abs(p)) * EPS, rc);
+  return q === q ? q : E.roundInt(E.sub(r(4095), E.mul(r(scale), r(depth), rc), rc), rc);
 }
 export const faceDepth = (cs, a, b, c) => E.toF32(E.mul(E.add(E.add(r(cs[3 * a + 2]), r(cs[3 * b + 2]), 0), r(cs[3 * c + 2]), 0), r(Math.fround(1 / 3)), 0), 0);
 
@@ -183,12 +204,14 @@ export const faceDepth = (cs, a, b, c) => E.toF32(E.mul(E.add(E.add(r(cs[3 * a +
 // the face is dropped when n . v0 < 0. Returns the kept face numbers in face order (the clipper path for faces with vertices
 // outside the view, 0x3c3db, is not ported: no vertex of the last layer is ever outside in this scene)
 export function frontFaces(cs, faces, rc = 0) {
-  const f = x => E.toF32(x, rc), keep = [];
+  const f = x => E.toF32(x, rc), keep = [], less = (a, b) => { const q = sum32(a, -b, rc); return q === q ? q : f(E.sub(r(a), r(b), rc)); };
+  const cross = (p, q, s, t) => { const a = p * q, b = s * t, v = store32(a - b, (Math.abs(a) + Math.abs(b)) * EPS, rc); return v === v ? v : f(E.sub(E.mul(r(p), r(q), rc), E.mul(r(s), r(t), rc), rc)); };
   for (let k = 0; k < faces.length / 4; k++) {
     const i0 = 3 * faces[4 * k], i1 = 3 * faces[4 * k + 1], i2 = 3 * faces[4 * k + 2];
-    const a = [0, 1, 2].map(c => f(E.sub(r(cs[i2 + c]), r(cs[i0 + c]), rc))), b = [0, 1, 2].map(c => f(E.sub(r(cs[i1 + c]), r(cs[i0 + c]), rc)));
-    const n = [f(E.sub(E.mul(r(b[1]), r(a[2]), rc), E.mul(r(a[1]), r(b[2]), rc), rc)), f(E.sub(E.mul(r(b[2]), r(a[0]), rc), E.mul(r(a[2]), r(b[0]), rc), rc)),
-      f(E.sub(E.mul(r(b[0]), r(a[1]), rc), E.mul(r(a[0]), r(b[1]), rc), rc))];
+    const x = cs[i0], y = cs[i0 + 1], z = cs[i0 + 2], a0 = less(cs[i2], x), a1 = less(cs[i2 + 1], y), a2 = less(cs[i2 + 2], z), b0 = less(cs[i1], x), b1 = less(cs[i1 + 1], y), b2 = less(cs[i1 + 2], z);
+    const n0 = cross(b1, a2, a1, b2), n1 = cross(b2, a0, a2, b0), n2 = cross(b0, a1, a0, b1), p1 = n1 * y, p0 = n0 * x, p2 = n2 * z, v = p1 + p0 + p2, e = (Math.abs(p1) + Math.abs(p0) + Math.abs(p2)) * EPS;
+    if (v > e) { keep.push(k); continue; } if (v < -e) continue;
+    const n = [n0, n1, n2];
     const dot = E.add(E.add(E.mul(r(n[1]), r(cs[i0 + 1]), rc), E.mul(r(n[0]), r(cs[i0]), rc), rc), E.mul(r(n[2]), r(cs[i0 + 2]), rc), rc);
     if (!(0 > dot.h + dot.l)) keep.push(k);
   }
@@ -199,20 +222,25 @@ export function frontFaces(cs, faces, rc = 0) {
 // coordinates (float32) in face order. Winding from (v1-v0) x (v2-v0); the top vertex starts two edge walkers going opposite
 // ways round the polygon; rows from ceil(top y); each edge: x = (ceil(ya) - ya) * slope + xa, slope = dx/dy (float32), x += slope
 // per row; a row fills [ceil(xl), ceil(xr)) with pixel = saturating add of (pixel & 0xfefeff) + colour.
+// at round up, as float32: a + b, a - b, the slope (xb - xa) / (yb - ya) of an edge, and its x on the first row, (ceil(y) - y) * slope + x
+export const plus32 = (a, b) => { const q = sumUp32(a, b); return q === q ? q : E.toF32(E.add(r(a), r(b), 2), 2); };
+export const less32 = (a, b) => plus32(a, -b);
+export function slopeUp(xa, xb, ya, yb) {
+  const s = (xb - xa) / (yb - ya), q = up32(s, Math.abs(s) * EPS); return q === q ? q : E.toF32(E.div(E.sub(r(xb), r(xa), 2), E.sub(r(yb), r(ya), 2), 2), 2);
+}
+export function startUp(x, y, slope) {
+  const p = (Math.ceil(y) - y) * slope, q = up32(p + x, (Math.abs(p) + Math.abs(x)) * EPS); return q === q ? q : E.toF32(E.add(E.mul(E.sub(r(Math.ceil(y)), r(y), 2), r(slope), 2), r(x), 2), 2);
+}
 export function drawFlat(surface, pitch, pts, colour) {
   const n = pts.length / 2, X = i => pts[2 * i], Y = i => pts[2 * i + 1], rc = 2;
-  const cross = E.sub(E.mul(r(E.toF32(E.sub(r(X(1)), r(X(0)), rc), rc)), r(E.toF32(E.sub(r(Y(2)), r(Y(0)), rc), rc)), rc),
-    E.mul(r(E.toF32(E.sub(r(X(2)), r(X(0)), rc), rc)), r(E.toF32(E.sub(r(Y(1)), r(Y(0)), rc), rc)), rc), rc);
-  const dir = 0 >= cross.h + cross.l ? 1 : -1;
+  const x1 = less32(X(1), X(0)), y2 = less32(Y(2), Y(0)), x2 = less32(X(2), X(0)), y1 = less32(Y(1), Y(0)), p = x1 * y2, q = x2 * y1, dir = p <= q ? 1 : -1;   // both products are exact
   let top = 0, bottom = 0, minY = Y(0), maxY = Y(0);
   for (let i = 1; i < n; i++) { if (Y(i) < minY) { minY = Y(i); top = i; } else if (Y(i) > maxY) { maxY = Y(i); bottom = i; } }
   let row = Math.ceil(minY) * pitch;
   const edge = (a, b) => {   // -> [rows, x, slope]
     const h = Math.ceil(Y(b)) - Math.ceil(Y(a));
     if (h <= 0) return [h, 0, 0];
-    const slope = E.toF32(E.div(E.sub(r(X(b)), r(X(a)), rc), E.sub(r(Y(b)), r(Y(a)), rc), rc), rc);
-    const x = E.toF32(E.add(E.mul(E.sub(r(Math.ceil(Y(a))), r(Y(a)), rc), r(slope), rc), r(X(a)), rc), rc);
-    return [h, x, slope];
+    const slope = slopeUp(X(a), X(b), Y(a), Y(b)); return [h, startUp(X(a), Y(a), slope), slope];
   };
   const wrap = i => (i + n) % n;
   let li = top, ri = top, lh = 0, rh = 0, lx = 0, rx = 0, ls = 0, rs = 0;
@@ -231,7 +259,7 @@ export function drawFlat(surface, pitch, pts, colour) {
         const sum = ((surface[row + x] & 0xfefeff) + colour) >>> 0, carry = sum & 0x1010100;
         surface[row + x] = (sum | (carry - (carry >>> 8))) >>> 0;
       }
-      lx = E.toF32(E.add(r(lx), r(ls), rc), rc); rx = E.toF32(E.add(r(rx), r(rs), rc), rc); row += pitch;
+      lx = plus32(lx, ls); rx = plus32(rx, rs); row += pitch;
     }
     if (lh <= 0 && li === bottom) return;
   }
