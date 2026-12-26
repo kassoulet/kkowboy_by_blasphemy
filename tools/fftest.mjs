@@ -2,12 +2,12 @@
 // Checks: pages, images and links; what web/ ships; the picture's shape; play (clock from the music, frames shown); pause; seeks on both sides of the parts' starts, with the
 // canvas compared byte for byte with the same frame computed here in node by a chained run; seeks in quick succession; console errors.
 // Option --fps N: with ?fps=N in the address.
-// It uses its own profile and debug port, and stops only the browser it started.
+// It uses its own profile and debug port (BIDI_PORT and HTTP_PORT change the ports), and stops only the browser it started.
 import { spawn } from 'child_process'; import fs from 'fs'; import os from 'os'; import path from 'path'; import http from 'http';
 import { Demo } from '../web/js/demo.js';
 import { LAST, useRate } from '../web/js/timeline.js';
 import { loadAssets } from './assets.mjs';
-const WEB = new URL('../web/', import.meta.url).pathname, HTTP = 8341, BIDI = 9341, args = process.argv.slice(2);
+const WEB = new URL('../web/', import.meta.url).pathname, HTTP = +(process.env.HTTP_PORT || 8341), BIDI = +(process.env.BIDI_PORT || 9341), args = process.argv.slice(2);
 let playFor = 6; { const i = args.indexOf('--play'); if (i >= 0) { playFor = +args[i + 1]; args.splice(i, 2); } }
 let loads = 3; { const i = args.indexOf('--loads'); if (i >= 0) { loads = +args[i + 1]; args.splice(i, 2); } }   // load the page and press Play N times
 let fps = ''; { const i = args.indexOf('--fps'); if (i >= 0) { fps = args[i + 1]; args.splice(i, 2); } }   // --fps 70: the same checks on the smooth mode
@@ -20,7 +20,7 @@ if (!url) {
     r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-store' }); fs.createReadStream(f).pipe(r); });
   await new Promise((ok, ko) => { server.on('error', ko); server.listen(HTTP, '127.0.0.1', ok); }); url = `http://127.0.0.1:${HTTP}/`;
 }
-const prof = path.join(os.homedir(), 'snap/firefox/common/kkowboyf-test'); fs.rmSync(prof, { recursive: true, force: true }); fs.mkdirSync(prof, { recursive: true });
+const prof = path.join(os.homedir(), 'snap/firefox/common/kkowboyf-test-' + process.pid); fs.rmSync(prof, { recursive: true, force: true }); fs.mkdirSync(prof, { recursive: true });
 fs.writeFileSync(path.join(prof, 'user.js'), ['media.autoplay.default", 0', 'media.volume_scale", "0.0"', 'media.autoplay.blocking_policy", 0', 'browser.shell.checkDefaultBrowser", false', 'browser.cache.disk.enable", false'].map(x => `user_pref("${x});\n`).join(''));
 const ff = spawn('firefox', ['--headless', '--no-remote', '--profile', prof, `--remote-debugging-port=${BIDI}`, '--width=1100', '--height=900'], { stdio: 'ignore', detached: true });
 ff.on('exit', (c, sig) => console.log('firefox exited', c, sig));
@@ -36,7 +36,7 @@ const send = (method, params = {}) => new Promise(r => {
   pend.set(i, d => { clearTimeout(late); r(d); }); ws.send(JSON.stringify({ id: i, method, params }));
 });
 ws.onclose = () => console.log('browser connection closed');
-await send('session.new', { capabilities: {} }); await send('session.subscribe', { events: ['log.entryAdded'] });
+{ const s = await send('session.new', { capabilities: {} }); if (s.error) { console.log('FAIL no session (is another browser on port ' + BIDI + '?): ' + s.message); await stop(1); } } await send('session.subscribe', { events: ['log.entryAdded'] });
 const ctx = (await send('browsingContext.getTree')).result.contexts[0].context;
 const ev = async e => { const r = await send('script.evaluate', { expression: e, target: { context: ctx }, awaitPromise: true, resultOwnership: 'none' }); if (r.error || r.result?.type === 'exception') return { err: r.message || r.result?.exceptionDetails?.text }; const v = r.result.result; return v.type === 'undefined' || v.type === 'null' ? null : v.value; };
 const json = async e => JSON.parse(await ev(`JSON.stringify(${e})`)), nav = u => send('browsingContext.navigate', { context: ctx, url: u, wait: 'complete' });

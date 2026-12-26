@@ -30,13 +30,21 @@ const now = () => performance.now() / 1000, fmt = s => Math.floor(s / 60) + ':' 
 let playing = false, started = false, ended = false, base = 0, anchor = null, settling = false, waitFrom = 0, wall = null, cp = null, ac = null, music = null, muted = false;
 // Not in Firefox: there, reading outputLatency can block the page for good (tools/fftest.mjs --loads 40). The picture is then early by that delay.
 const firefox = /firefox/i.test(navigator.userAgent), latency = () => 128 / ac.sampleRate + (!firefox && ac.outputLatency || ac.baseLatency || 0);
+// The reports arrive a few milliseconds early or late, more than the 2 ms between a tick (14.3 ms) and a refresh of a 60 Hz screen (16.7 ms), which would show pictures
+// twice and skip others. So the clock runs on the computer's timer and is drawn towards the music: by twice the difference per second, at once from 40 ms on.
+let steady = null;
+const heard = () => anchor.pos + (ac.currentTime - anchor.at) - latency();
 const clock = () => {
   if (!playing) return base;
-  if (anchor) return Math.min(DUR, Math.max(base, anchor.pos + (ac.currentTime - anchor.at) - latency()));
+  if (anchor) {
+    const at = now(), music = heard(), dt = steady ? at - steady.at : 0, run = steady ? steady.pos + dt : music, off = music - run;
+    steady = { at, pos: Math.abs(off) > 0.04 ? music : run + off * Math.min(1, 2 * dt) };
+    return Math.min(DUR, Math.max(base, steady.pos));
+  }
   if (wall === null && now() - waitFrom > 1) wall = now();
   return wall === null ? base : Math.min(DUR, base + now() - wall);
 };
-const rearm = () => { anchor = null; wall = null; waitFrom = now(); };
+const rearm = () => { anchor = null; steady = null; wall = null; waitFrom = now(); };
 async function initAudio() {
   const { ChiptuneJsPlayer } = await import('./vendor/chiptune3.js');
   ac = new AudioContext(); cp = new ChiptuneJsPlayer({ context: ac, repeatCount: 0, interpolationFilter: 8 }); cp.gain.connect(ac.destination);
@@ -95,7 +103,7 @@ function loop() {
   $('st').textContent = !ready ? 'loading...' : 'frame ' + k + '/' + LAST + (shownJump !== jump ? ' - computing...' : ms ? ' - ' + ms.toFixed(1) + ' ms per frame in the worker' : '');
   requestAnimationFrame(loop);
 }
-window.seekTo = seek; window.shown = () => shownJump === jump ? shown : -1; window.frameNow = () => frameAt(clock()); window.wantFrame = frameAt; window.clockNow = clock; window.stats = stats;
+window.seekTo = seek; window.shown = () => shownJump === jump ? shown : -1; window.frameNow = () => frameAt(clock()); window.wantFrame = frameAt; window.clockNow = clock; window.offMusic = () => anchor && steady ? steady.pos - heard() : 0; window.stats = stats;
 window.clockSource = () => !playing ? 'paused' : anchor ? 'music' : wall !== null ? 'wall' : 'waiting';
 window.musicAt = () => cp && { pos: cp.getCurrentTime(), order: cp.order, row: cp.row };
 const q0 = query.get('t'); if (q0 !== null) base = Math.max(0, Math.min(DUR - 0.01, +q0 || 0));

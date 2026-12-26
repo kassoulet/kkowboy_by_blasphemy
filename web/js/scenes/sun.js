@@ -144,16 +144,14 @@ export class SunScene {
     const camZ = 10 >= dist ? F(10) : F(dist);
     const M = SunScene.matrix(angle);
     const { gx, gy, sx, sy, sz, radius, rast } = this;
+    // every operand is a float32 here, so F(a op b) is the 24-bit result (see fpu24.js); the points lie in the plane z = 0, whose terms add nothing
+    const [m0, m1, m2, , m4, m5, m6] = M, scale = this.scale;
     for (let i = 0; i < NPOINTS; i++) {
-      const x = gx[i], y = gy[i], z = 0;
-      const px = X.add(X.add(X.mul(y, M[4]), X.mul(x, M[0])), X.mul(z, M[8]));
-      const py = X.add(X.add(X.mul(x, M[1]), X.mul(y, M[5])), X.mul(z, M[9]));
-      let pz = X.add(X.add(X.add(X.mul(x, M[2]), X.mul(y, M[6])), X.mul(z, M[10])), camZ);
-      if (pz === 0) pz = F(0.001);
-      const q = X.div(256, pz);
-      sx[i] = X.add(X.mul(px, q), 256); sy[i] = X.add(X.mul(q, py), 128); sz[i] = pz;
-      if (sx[i] > 0 && sx[i] < 512 && sy[i] > 0 && sy[i] < 256)
-        radius[i] = X.mul(rast[X.trunc(sy[i]) * W + X.trunc(sx[i])], this.scale);
+      const x = gx[i], y = gy[i];
+      const px = F(F(y * m4) + F(x * m0)), py = F(F(x * m1) + F(y * m5)), pz = F(F(F(x * m2) + F(y * m6)) + camZ) || F(0.001);
+      const q = F(256 / pz), X2 = F(F(px * q) + 256), Y2 = F(F(q * py) + 128);
+      sx[i] = X2; sy[i] = Y2; sz[i] = pz;
+      if (X2 > 0 && X2 < 512 && Y2 > 0 && Y2 < 256) radius[i] = F(rast[(Y2 | 0) * W + (X2 | 0)] * scale);
     }
     // next frame's scale: distance between the first two projected points / 350
     const ddx = X.sub(sx[1], sx[0]), ddy = X.sub(sy[1], sy[0]);
