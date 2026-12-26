@@ -1,5 +1,5 @@
 // worker.js - runs the readable port (demo.js) in real time for the player (../main.js). The player says which frames it can use now
-// ({ from, to }: the frame its clock is at and at most nine after it); each one is computed when it is asked
+// ({ from, to }: the frame its clock is at and at most twenty after it); each one is computed when it is asked
 // for and sent once. No picture is precomputed or read from a file. A frame that would come too late is not drawn: the demo's state is
 // taken past it (Demo.step(false)), so the pictures after it stay exact.
 // Seek ({ jump: n }): Demo.aim goes to the start of the part the frame is in, or carries on from where it is, and the frames in between are followed

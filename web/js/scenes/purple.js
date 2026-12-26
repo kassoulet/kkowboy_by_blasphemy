@@ -37,6 +37,7 @@ export class PurpleScene {
     this.curves = new Curves(X);
     this.palette = gradient([0, 0, 0], [30, 70, 110], 256);
     this.points = Array.from({ length: NPOINTS }, () => ({ x: 0, y: 0, c: 0 }));
+    this.shape = Array.from({ length: NPOINTS }, (_, i) => PurpleScene.pointShape(i));
     this.t0 = 0; this.flashTime = 0; this.flash = 0; this.decay = 0;
   }
 
@@ -52,8 +53,8 @@ export class PurpleScene {
     if ([0x410, 0x432, 0x510, 0x534, 0x610, 0x630, 0x710, 0x732].includes(pos)) { this.flash = 0.8; this.decay = 0.018; this.flashTime = time; }
   }
 
-  // the 1024 points of the curve in object space (recomputed every frame), d = t - t0
-  curvePoint(i, d5, out) {
+  // what does not change with time at point i of the curve: the original computes it again for every picture
+  static pointShape(i) {
     const a = X.mul(i, 12.566370614359172), b = X.mul(a, 0.001953125);      // 4 pi i, and that / 512
     const c = X.mul(i, 6.283185307179586);                                   // 2 pi i
     // a small loop of radius r1 around a ring of radius r2: (3 cos b, r1 sin b) and (r1 cos b, 3 sin b) give the two radii R1, R2
@@ -64,12 +65,15 @@ export class PurpleScene {
     const x2 = X.mul(r1, cb), y2 = X.mul(sb, 3);
     const R2 = X.sqrt(X.add(X.mul(y2, y2), X.mul(x2, x2)));
     const e = X.mul(i, 43.982297150257104);                                  // 14 pi i
-    const r2 = X.mul(X.add(X.mul(X.sin(X.add(X.mul(e, 0.0009765625), d5)), 0.3), 0.7), 80);
     const q = X.mul(c, 0.25), w = X.mul(c, 0.0009765625);
-    const u = X.add(X.add(r2, X.mul(X.cos(q), F(R2))), X.mul(X.cos(w), 10));
     const z = X.add(X.mul(X.sin(q), F(R1)), X.mul(X.sin(w), 20));
     const ang = X.mul(a, 0.0009765625);
-    out[0] = F(X.mul(X.cos(ang), u)); out[1] = F(X.mul(X.sin(ang), u)); out[2] = F(z);
+    return { phase: X.mul(e, 0.0009765625), loop: X.mul(X.cos(q), F(R2)), bend: X.mul(X.cos(w), 10), cos: X.cos(ang), sin: X.sin(ang), z: F(z) };
+  }
+  // the 1024 points of the curve in object space (recomputed every frame), d5 = (t - t0) * 0.005
+  curvePoint(i, d5, out) {
+    const s = this.shape[i], r2 = X.mul(X.add(X.mul(X.sin(X.add(s.phase, d5)), 0.3), 0.7), 80), u = X.add(X.add(r2, s.loop), s.bend);
+    out[0] = F(X.mul(s.cos, u)); out[1] = F(X.mul(s.sin, u)); out[2] = s.z;
     return out;
   }
 

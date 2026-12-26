@@ -20,7 +20,7 @@ new ResizeObserver(present).observe(cvs); addEventListener('resize', present); d
 // The frames are those of the native rate, one per tick, except in slots 7 and 11 (js/timeline.js).
 import { LAST, frameCount } from './js/timeline.js';
 const query = new URLSearchParams(location.search);
-const OFFSET = 0.0876, DUR = 196.48, AHEAD = 9;
+const OFFSET = 0.0876, DUR = 196.48, AHEAD = 20;
 const shownFrom = Float64Array.from({ length: LAST + 1 }, (_, k) => k ? frameCount(k + 1) / 70 - OFFSET : 0);
 const frameAt = t => { let lo = 1, hi = LAST; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (shownFrom[m] <= t) lo = m; else hi = m - 1; } return lo; };   // the capture starts at 1.6 s: frame 1 stands before it
 const now = () => performance.now() / 1000, fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
