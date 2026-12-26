@@ -1,6 +1,7 @@
 // line.js - the demo's antialiased line (0x49950: clip + set-up, inner loop called through 0x107244) in its subtractive
 // (0x498c0) and additive (0x49830) versions, table 0x49720. Arithmetic: 64-bit x87 model (fpu64.js) at the rounding mode rc in force when it is called.
 import * as E from './fpu64.js';
+import { EPS, store32, sum32 } from './round.js';
 const r = x => E.ext(x), TWO32 = 2 ** 32;
 // intensity table 0x49720: entry i = trunc(min(255, i * f32(level))) in R, G and B, masked by 0xfefeff
 export function lineTable(level, rc) {
@@ -28,21 +29,26 @@ function drawLine(blend, surface, W, H, pitch, x1, y1, x2, y2, T, rc) {
     y1 = clamp(y1, YH); x1 = clamp(at(y1), XH); y2 = clamp(y2, YH); x2 = clamp(at(y2), XH);
   }
   // walk along the longer axis; negative directions are mirrored (coordinates negated, steps negative)
-  let dx = f32(S(x2, x1)), dy = f32(S(y2, y1)), step = 1, side1 = pitch, limit = H;
+  const less = (a, b) => { const q = sum32(a, -b, rc); return q === q ? q : f32(S(a, b)); };
+  let dx = less(x2, x1), dy = less(y2, y1), step = 1, side1 = pitch, limit = H;
   if (0 >= dx) { step = -1; x1 = -x1; x2 = -x2; } dx = Math.abs(dx);
   if (0 >= dy) { side1 = -pitch; y1 = -y1; y2 = -y2; } dy = Math.abs(dy);
   if (dy > dx) { [dx, dy] = [dy, dx]; [step, side1] = [side1, step]; [x1, y1] = [y1, x1]; x2 = y2; limit = W; }
   if (dx === 0) return;
-  const q = E.div(r(dy), r(dx), rc), slope = f32(q), s64 = f64(E.mul(q, r(TWO32), rc));
-  const inc = Math.trunc(s64 >= 4294967295 ? 4294967295 : s64) >>> 0;
+  const ratio = dy / dx, near = store32(ratio, ratio * EPS, rc), whole32 = Math.floor(ratio * TWO32); let slope = near, inc = whole32;
+  if (near !== near || Math.floor(ratio * TWO32 * (1 + EPS)) !== whole32 || Math.floor(ratio * TWO32 * (1 - EPS)) !== whole32 || whole32 >= 4294967295) {   // too close to a step for doubles
+    const q = E.div(r(dy), r(dx), rc), s64 = f64(E.mul(q, r(TWO32), rc)); slope = f32(q);
+    inc = Math.trunc(s64 >= 4294967295 ? 4294967295 : s64) >>> 0;
+  }
   let x = Math.trunc(x1), n = Math.trunc(x2) - x, y = 0, yi = 0;
   for (; ; x++, n--) {   // skip the steps outside the surface
     if (n < 0) return;
-    const v = E.add(E.mul(S(x, x1), r(slope), rc), r(y1), rc);
-    y = f32(v); yi = E.roundInt(v, 3); if (yi < 0) yi--;
+    const part = (x - x1) * slope, sum = part + y1, e = (Math.abs(part) + Math.abs(y1)) * EPS; y = store32(sum, e, rc); yi = Math.trunc(sum);
+    if (y !== y || Math.trunc(sum - e) !== yi || Math.trunc(sum + e) !== yi) { const v = E.add(E.mul(S(x, x1), r(slope), rc), r(y1), rc); y = f32(v); yi = E.roundInt(v, 3); }
+    if (yi < 0) yi--;
     const m = Math.abs(yi); if (m >= 1 && m <= limit - 2) break;
   }
-  let acc = E.roundInt(E.mul(E.sub(r(y), r(yi), rc), r(TWO32), rc), 3) % TWO32, p = yi * side1 + x * step;
+  let acc = Math.trunc((y - yi) * TWO32) % TWO32, p = yi * side1 + x * step;   // exact: y is a float32 and yi an integer
   if (acc < 0) acc += TWO32;
   for (; n >= 0; n--) {
     const f = Math.floor(acc / 0x1000000);

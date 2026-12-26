@@ -8,17 +8,22 @@ import { load3ds } from '../three/load3ds.js';
 import { localMatrix } from '../three/keyframer.js';
 import { bakeMesh, facePlane, weld, adjacency, normals } from '../three/mesh.js';
 import { identity, multiply, normaliseColumns, rotationPart, rotateX, rotateY, translate } from '../three/matrix64.js';
-import { cameraSpace, clipPolygon, drawFlat, expandBackground, frontFaces, gradient64, lightVector, outcode, pow64, project, projection, shadeIndex } from './glenz.js';
+import { up32 } from '../round.js';
+import { cameraSpace, clipPolygon, depthOf, placeOf, drawFlat, expandBackground, frontFaces, gradient64, lightVector, outcode, pow64, project, projection, shadeIndex } from './glenz.js';
 import { drawLineSubtractive, lineTable } from '../line.js';
 import { CLOCK, Random } from '../random.js';
 const r = x => E.ext(x), UP = 2;
-const SCALE_X = 0.6953125, SCALE_Y = 1.390625, DEPTH_SCALE = Math.fround(4096 / 5000), THIRD = Math.fround(1 / 3), REF = 99;
+const SCALE_X = 0.6953125, SCALE_Y = 1.390625, DEPTH_SCALE = Math.fround(4096 / 5000), REF = 99, WIDE = 2 ** -45;
 // text columns: x, scroll speed (rows per 1/100 s), start row trunc(rand() * 5000 / 32767 + 100) (0x2eb30)
 const random = new Random(CLOCK ^ 0xbde2a4), COLUMNS = [[10, 0.7], [22, 0.8], [34, 0.6]].map(([x, speed]) => ({ x, speed, offset: Math.trunc(random.next() * Math.fround(5000 / 32767) + 100) }));
 
 // 0x2e870: every vertex moved along its direction to distance (|v| / 99)^s * 99
 export function powerBreathe(src, s, out) {
   for (let i = 0; i < src.length; i += 3) {
+    // in doubles: a power is good to a few units of the 53rd bit there, WIDE allows for far more; see round.js
+    const a = src[i], b = src[i + 1], c = src[i + 2], l = Math.sqrt(b * b + a * a + c * c), q = Math.pow(l / REF, s) * REF / l;
+    const a32 = up32(a * q, Math.abs(a * q) * WIDE), b32 = up32(b * q, Math.abs(b * q) * WIDE), c32 = up32(c * q, Math.abs(c * q) * WIDE);
+    if (a32 === a32 && b32 === b32 && c32 === c32) { out[i] = a32; out[i + 1] = b32; out[i + 2] = c32; continue; }
     const x = r(src[i]), y = r(src[i + 1]), z = r(src[i + 2]);
     const L = E.sqrt(E.add(E.add(E.mul(y, y, UP), E.mul(x, x, UP), UP), E.mul(z, z, UP), UP), UP);
     const k = E.div(E.mul(r(pow64(E.div(L, r(REF), UP).h, r(s), UP)), r(REF), UP), L, UP);
@@ -85,7 +90,7 @@ export class ThingieScene {
       const { faces, masks } = m, cs = cameraSpace(multiply(m.local, projection(C, SCALE_X, SCALE_Y), 0), m.pos, m.cs), sp = project(cs, m.sp);
       const codes = new Uint8Array(cs.length / 3); for (let i = 0; i < codes.length; i++) codes[i] = outcode(cs[3 * i], cs[3 * i + 1], cs[3 * i + 2]);
       const add = (face, z0, z1, z2, pts, mask) => {
-        const depth = E.toF32(E.mul(E.add(E.add(r(z0), r(z1), 0), r(z2), 0), r(THIRD), 0), 0), b = E.roundInt(E.sub(r(4095), E.mul(r(DEPTH_SCALE), r(depth), 0), 0), 0);
+        const b = placeOf(depthOf(z0, z1, z2, 0), DEPTH_SCALE, 0);
         if (b >= 0 && b < 4096) (buckets[b] ||= []).push({ mesh: mi, face, sp: pts, mask });
       };
       const face = f => {

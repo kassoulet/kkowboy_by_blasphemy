@@ -49,9 +49,10 @@ export function upscale2x(src, w, h, srcPitch, dst, dstPitch) {
 export function gridVertices(d, gx, gy) {
   const T = X.mul(d, 0.03);
   const wave = (k, f) => X.trunc(X.mul(X.add(X.mul(X.cos(X.add(X.mul(k, f), T)), 0.6), 0.7), 120));
+  const across = Array.from({ length: 17 }, (_, r) => wave(r, 0.6)), down = Array.from({ length: 33 }, (_, c) => wave(c, 0.8));
   for (let r = 0; r < 17; r++) for (let c = 0; c < 33; c++) {
-    gx[r * 33 + c] = Math.imul(wave(r, 0.6), 16 - c);
-    gy[r * 33 + c] = Math.imul(wave(c, 0.8), 8 - r);
+    gx[r * 33 + c] = Math.imul(across[r], 16 - c);
+    gy[r * 33 + c] = Math.imul(down[c], 8 - r);
   }
 }
 
@@ -61,13 +62,14 @@ export function gridVertices(d, gx, gy) {
 // part runs with, only G survives (coarsely) and the B, R bytes come out 0: the scene is green.
 const MAGIC60 = 1729382256910270464;   // 1.5 * 2^60 (0x106304)
 const d64 = new Float64Array(1), u32 = new Uint32Array(d64.buffer);
+// Every product and sum here is exact in a double before it is rounded to 24 bits, so F(a op b) is the x87 result.
+const packed = v => (v & 0xff00ff) + ((v >>> 8) & 0xff) * 4294967296;
 function blend(img, p, w0, w1, w2, w3) {
-  const packed = v => (v & 0xff00ff) + ((v >>> 8) & 0xff) * 4294967296;
-  let acc = X.mul(w0, packed(img[p]));
-  acc = X.add(X.mul(w1, packed(img[p + 1])), acc);
-  acc = X.add(X.mul(w2, packed(img[p + 512])), acc);
-  acc = X.add(X.mul(w3, packed(img[p + 513])), acc);
-  d64[0] = X.add(acc, MAGIC60);
+  let acc = F(w0 * packed(img[p]));
+  acc = F(F(w1 * packed(img[p + 1])) + acc);
+  acc = F(F(w2 * packed(img[p + 512])) + acc);
+  acc = F(F(w3 * packed(img[p + 513])) + acc);
+  d64[0] = F(acc + MAGIC60);
   return ((u32[0] & 0xffff00ff) | ((u32[1] & 0xff) << 8)) >>> 0;
 }
 
@@ -118,6 +120,7 @@ export class WarpScene {
     this.curves = new Curves(X);
     this.palettes = [gradient([0, 0, 0], [50, 130, 200], 256), gradient([0, 0, 0], [147, 55, 6], 256)];
     this.points = [0, 1].map(() => Array.from({ length: 200 }, () => ({ x: 0, y: 0, c: 0 })));
+    this.shapes = [0, 1].map(j => WarpScene.pointShape(j));
     this.gx = new Int32Array(17 * 33); this.gy = new Int32Array(17 * 33);
   }
   setup(t0) {
@@ -144,20 +147,26 @@ export class WarpScene {
       case 0x93e: flash(-0.004, 0.003); break;
     }
   }
-  // the 200 points of curve j (0, 1) on the 256x128 view
-  curvePoints(j, d, t, M, amp, s1, a, b) {
-    const pts = this.points[j], p = new Float32Array(3);
+  // what does not change with time at the 200 points of curve j: the original computes it again for every picture
+  static pointShape(j) {
     const phase = F(X.mul(X.mul(j, 6.283185307179586), 0.5));
-    for (let i = 0; i < 200; i++) {
-      // r = F(sin(...)*0.2 + 0.25) * s1 is computed for j >= 2 only (never)
+    return Array.from({ length: 200 }, (_, i) => {
       const bb = X.mul(X.mul(i, 18.84955592153876), 0.005);
-      const s2 = F(X.add(X.mul(X.sin(X.add(b, bb)), 4), 10));
       const ang = X.mul(X.mul(i, 6.283185307179586), 0.005);
       const wv = X.add(phase, bb), cw = X.cos(wv), sw = X.sin(wv);
       const N = multiply(X, multiply(X, rotateX(X, F(X.mul(cw, 0.2))), rotateZ(X, F(X.mul(sw, 0.2)))), rotateY(X, F(ang)));
       const u = X.mul(X.mul(i, 314.1592653589793), 0.005), cu = X.cos(u), su = X.sin(u);
-      const Y = X.mul(su, s2), X42 = X.add(X.mul(s2, cu), 42);
       const v = X.add(X.mul(0.005, X.mul(i, 18.84955592153876)), phase), cv = X.cos(v), sv = X.sin(v);
+      return { bb, N, cu, su, cv, sv };
+    });
+  }
+  // the 200 points of curve j (0, 1) on the 256x128 view
+  curvePoints(j, d, t, M, amp, s1, a, b) {
+    const pts = this.points[j], p = new Float32Array(3), shape = this.shapes[j];
+    for (let i = 0; i < 200; i++) {
+      // r = F(sin(...)*0.2 + 0.25) * s1 is computed for j >= 2 only (never)
+      const { bb, N, cu, su, cv, sv } = shape[i], s2 = F(X.add(X.mul(X.sin(X.add(b, bb)), 4), 10));
+      const Y = X.mul(su, s2), X42 = X.add(X.mul(s2, cu), 42);
       transform(X, N, F(X.add(X42, X.mul(cv, 10))), F(X.add(X.mul(sv, 10), Y)), 0, p);
       transform(X, rotateX(X, F(X.mul(amp, p[0]))), p[0], p[1], p[2], p);
       transform(X, M, p[0], p[1], p[2], p);
