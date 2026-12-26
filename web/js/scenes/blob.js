@@ -71,7 +71,8 @@ export class BlobScene {
         const p = at(i, j, l); let v = base;
         for (let b = 0; b < balls.length; b++) {
           if (near[b] > 1) continue;
-          const s = sq[b][2][l].h + near[b], ds = up32(s, s * EPS), d = ds === ds ? ds : f32(add(sq[b][2][l], r(near[b]))); if (d > 1) continue;
+          const s = sq[b][2][l].h + near[b]; if (s > 1.000001) continue;   // well outside the ball
+          const ds = up32(s, s * EPS), d = ds === ds ? ds : f32(add(sq[b][2][l], r(near[b]))); if (d > 1) continue;
           const u = 1 - d, u4 = u * u * (u * u), part = (depth * G[p] + 1) * u4, quick = up32(part + v, ((Math.abs(depth * G[p]) + 1) * u4 + Math.abs(v)) * EPS);
           if (quick === quick) { v = quick; continue; }
           let w = sub(r(1), r(d)); w = mul(w, w); w = mul(w, w);

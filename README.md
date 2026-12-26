@@ -104,41 +104,40 @@ golden, so it shows these artefacts too (a real PC would show the curve and blen
 `cd web && python3 -m http.server`. `main.js` = music, clock, controls; `js/worker.js` = the port; no picture is precomputed or stored. Square pixels (2:1), pause, seek.
 
 - **Clock**: libopenmpt's position in `KKOWBOY.XM` (chiptune3). Tick count / 70 minus 0.0876 s = music time: on the 885 cues of the 13 parts the difference to libopenmpt's
-  row times is 0.082-0.093 s, i.e. one tick. Frame k is shown when its last tick is reached. The capture starts at 1.6 s, so frame 1 stands before that. Not
-  derived: the tick counts per frame are the recorded schedule of the emulated run (`web/js/data/ticks.js`), 1 to 5 ticks per frame, not a fixed rate.
-- **Live drawing**: two workers take turns, at most 4 frames ahead of the clock (slot 11 is drawn by one of them, since its picture feeds the next). A frame that would come too late is not
+  row times is 0.082-0.093 s, i.e. one tick. Frame k is shown when its last tick is reached. The capture starts at 1.6 s, so frame 1 stands before that.
+  The position reports come a few ms early or late; the player's clock runs on the computer's timer and is drawn towards them (twice the difference per second, at once from 40 ms on).
+- **Live drawing**: three workers take turns, at most 20 frames (0.29 s) ahead of the clock (slot 11 is drawn by one of them, since its picture feeds the next). A frame that would come too late is not
   drawn, only its state is followed, so what is on the screen is always an exact frame.
 - **Frame rate**: the original draws one picture, then waits (0x1d450) for at least one tick of its 70 Hz timer, without waiting for the screen's retrace: a fast PC shows 70 pictures a
-  second, a slow one fewer. The player shows the captured run's schedule (29.7 pictures/s over the demo). Pictures per second in it: slots 0-12:
-  17.3, 39.3, 22.7, 28.9, 33.7, 33.1, 24.7, 31.6, 44.7, 34.3, 45.1, 15.1, 42.5. Positions follow the clock in all parts but two, so they have the original's speed on any PC. The two:
-  slot 7 (background loop, cloth drift and scroll pushes go per picture: at 70 pictures/s the background would run 7.0 loops/s, here 3.2, and the text would get 6989 columns of extra scroll, here 9814)
-  and slot 11 (one smear per picture, 70 or 15 a second; the camera loses the fraction of a step per picture: 24465 units of flight at 70, 25539 here). There is no "right" speed for these two, it is the PC's.
-- **Smooth mode** (`?fps=70`, an option; any other value gives the normal player): one picture per tick, except in slots 7 and 11, which keep the captured schedule and so their speed. 11281 pictures
-  instead of 5818. `node re/oracle/rate_ref.mjs REF 70` runs the recompile on that schedule (327 s), `node tools/rate_test.mjs REF` compares: 11281/11281 pictures equal, part and clock too (92 s, three processes). There is no emulator capture at this rate,
-  only the recompile. In headless Firefox at 61 refreshes/s and a load average of 3.4 (`node tools/fftest.mjs --fps 70`): 41-53 pictures/s, on average under one
-  frame behind the music, pictures that would come too late are skipped; 35/35 seeks with 0 differing bytes, longest 4.1 s. One check failed there: slot 11 straight after a jump into it was 8 frames behind
-  in a 6 s stretch (it has to draw every picture; before the speed-up below)
+  second, a slow one fewer. Since 2026-12-26 the player shows that native rate and nothing else (11281 pictures; `?fps=` is no longer read), except in two parts. Positions follow the clock in all parts but these two:
+  slot 7 (background loop, cloth drift, zoom return and scroll pushes go per picture) and slot 11 (one smear per picture; the camera loses the fraction of a step per picture). Their speed is the PC's, there is no
+  "right" one, so they keep, **by choice**, the pictures of the captured run: 31.6 and 15.1 a second.
+- **What the two would be at 70** (port run at one picture per tick, not compared with the recompile): slot 7: background 7.0 loops/s instead of 3.2, the cloth's waves 2.4 times as steep (largest height step
+  between two columns 2692 instead of 1127), extra scroll 6989 columns instead of 9814. Slot 11: the same look and streaks, the flight about 4 % shorter (24414 units instead of 25539).
+- **Two schedules**: the native one is the player's. The captured one (`web/js/data/ticks.js`, 5818 pictures, 1 to 5 ticks each) is used by the node tools that compare with the emulated run
+  (`tools/recorded.mjs`), and gives slots 7 and 11 their ticks. Reference for the native one: `node re/oracle/rate_ref.mjs REF` runs the recompile on it (327 s), `node tools/rate_test.mjs REF` compares:
+  **11281/11281 pictures equal**, part and clock too (50 s, three processes, 2026-12-26). There is no emulator capture at this rate, only the recompile, which equals the emulator on the captured schedule.
 - **Seek**: `Demo.aim(k)` goes to the start of the part and follows its state without drawing (`follow` in slots 0, 3, 5, 7, 9, 10, 11; the other parts are functions of time and cues). No
-  snapshots of the original are used. Slot 8 shows pixels of the previous frame in 12 frames (gaps between polygons), so that one is drawn too; slot 11 needs up to 56 frames drawn
+  snapshots of the original are used. Slot 8 shows pixels of the previous frame in 24 frames (gaps between polygons; 12 on the captured schedule), so that one is drawn too; slot 11 needs up to 56 frames drawn
   before the target. These numbers are measured on this schedule, not derived.
-  `node tools/seektest.mjs`: 746/746 jumps equal to the chained run (8 frames round every part's start, middle and end, every frame of slot 11, 150 random ones, abandoned
-  jumps, short skips), and 5818/5818 frames of a run where the surface is filled with noise before every frame that is said not to need the one before it.
-- **Speed** (`node tools/perf.mjs`, load average 0.8 at the start; the budget is the schedule's mean time per frame):
+  `node tools/seektest.mjs` (`RECORDED=1` for the captured schedule): 728/728 jumps equal to the chained run on the native schedule, 746/746 on the captured one
+  (frames round every part's start, middle and end, every frame of slot 11, 150 random ones, abandoned jumps, short skips), and 11281/11281 and 5818/5818 frames of a run where the surface is filled
+  with noise before every frame that is said not to need the one before it. Longest jump in node 1.9 s, three processes running, load average about 10.
+- **Speed** (`node tools/perf.mjs`, one thread, 2026-12-26, load average 5-7 from other jobs; the budget is the schedule's mean time per frame, and three workers share the frames, except slot 11's):
 
   | slot | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
   |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-  | ms/frame, one thread | 3.5 | 6.8 | 11.7 | 11.1 | 21.9 | 17.5 | 7.3 | 3.1 | 17.1 | 12.0 | 8.5 | 31.4 | 9.4 |
-  | budget | 57.8 | 25.4 | 44.1 | 34.6 | 29.6 | 30.2 | 40.5 | 31.7 | 22.4 | 29.1 | 22.2 | 66.4 | 23.5 |
+  | ms/frame | 3.5 | 5.5 | 5.7 | 6.3 | 8.2 | 6.4 | 7.8 | 4.3 | 9.4 | 9.5 | 6.7 | 17.9 | 6.9 |
+  | 95th percentile | 4.9 | 6.7 | 7.1 | 7.9 | 10.4 | 9.7 | 12.9 | 5.3 | 12.9 | 12.3 | 9.9 | 22.1 | 13.8 |
+  | budget | 14.3 | 14.3 | 14.3 | 14.3 | 14.3 | 14.3 | 14.3 | 31.7 | 14.3 | 14.3 | 14.3 | 66.3 | 14.3 |
 
-  The table is from before 2026-12-25; since then the shared x87 model and the perspective mapper (slots 8 and 11) are faster: slot 11 in node, first 120 frames, 44.6 -> 36.9 ms (one run each); in processor time on a heavily loaded machine 77 -> 61 ms, slot 4 72 -> 62 ms, slots 8 and 10 the same.
-  Playing in Firefox was only tested with other jobs on the machine that day, and there the port did not keep up everywhere. Pictures shown at the refresh they were due, slots 4, 8, 10, 11
-  (one 6 s stretch each, slot 11 straight after a jump): version before, load average 4.9: 15/203, 36/245, 246/251, 0/86; this one, local, 5.3: 201/203, 201/244, 234/249, 85/85; live, 7.7: 0/202, 31/242,
-  173/249, 0/86; live again, 6.2: 125/199, 10/249, 172/239, 0/86. The scatter is too large to say how much the change helps in the browser. Pictures and seeks were exact in all of these runs that got to them.
-
-- **Browser test** (`node tools/fftest.mjs`, headless snap Firefox): all checks passed on 2026-12-24, load average 1.7. No console error; 60/60 loads followed by Play start (separate run); in seven stretches of
-  4.5-8 s, one or more in slots 0, 4, 8, 10, 11 and 12, every frame that was current at a display refresh (61/s) was shown at that refresh, 1535 of 1535. The schedule has frames one 14 ms tick
-  apart, so a 60 Hz display cannot show all of them. In an earlier run with a load average of 2.4 it was 305 of 315 in slot 8. Pause holds clock and frame; 29/29 seeks show the right frame with 0 differing canvas
-  bytes against the chained run in node, 24 of them backwards, longest 1.0 s; end of the music and playing again work.
+  On 2026-12-26 the x87 chains of the 3D code were given a fast path (`web/js/round.js`): compute in plain doubles with an error bound, take the float32 or integer when both ends of the
+  interval round to it, otherwise run the exact model `fpu64.js` as before. Slots 1 and 2 no longer recompute the parts of their curves that do not depend on time. Processor time per frame before / after, in node (different loads,
+  so only the order of magnitude counts): slot 2 21 / 6, slot 4 38 / 15, slot 5 36 / 14, slot 8 34 / 17, slot 12 24 / 10 ms.
+- **Browser test** (`node tools/fftest.mjs`, headless snap Firefox, 61 refreshes/s, 2026-12-26, load average about 7 from other jobs, 12 threads): all checks passed. In 14 stretches of 4.5-6 s, one or
+  more in every part, every frame that was current at a display refresh was shown at it, 4293 of 4293: 59-60 different pictures a second in the parts that run at the native rate. A 60 Hz screen
+  cannot show all 70. Pause holds clock and frame; 35/35 seeks show the right frame with 0 differing canvas bytes against the chained run in node, longest 1.5 s; end of the music and playing again work; no console error.
+  With more load (8-14) three earlier runs that day, on versions a little slower, had one to three parts under the test's limit of 95 % on time (worst: slot 9, 248 of 342); not tried on a quiet machine or a slower one.
 - **Firefox**: the page froze for good in 3 test runs while the clock read `AudioContext.outputLatency`; without it 60/60 loads play. So in Firefox the picture is early by
   the sound output's delay (not measured); other browsers still use the value.
 - Not checked: Chrome and Safari, phones, and the sound, which nobody has listened to (libopenmpt is not the original MIDAS player).

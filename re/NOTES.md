@@ -649,3 +649,28 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   average of 5-8 from other jobs (the version before failed 4 of them at 4.9). In one live run the music had not reached 1.5 s within 6 s of the first Play; the later ones in that run started.
   Not repeated on a quiet machine. The per-stage tools (rings_check etc.) were adapted to `startCounts` and not run again. `?fps=70` was tested locally only (before the speed-up).
 
+
+## Session 30 (2026-12-26): the native rate is the only one in the player
+- **Schedules** (`web/js/timeline.js`): the module starts on the native schedule, one picture per tick, slots 7 and 11 on their captured ticks; 11281 frames. `?fps=` is gone. The captured one (5818 frames) is
+  reached with `useRecorded()`; the node tools that compare with the golden or the recompile import `tools/recorded.mjs`. `seektest.mjs`: `RECORDED=1`. `rate_ref.mjs` and `rate_test.mjs` lost their rate argument.
+- **Fast path for x87 chains** (`web/js/round.js`): nearly all chains end in a float32 store or an integer. In plain doubles with an error bound e (summed magnitudes * 2^-50, eight roundings), the rounded value is
+  certain when both ends of [v-e, v+e] round alike; otherwise NaN, and the caller runs the `fpu64.js` chain as before. For round up: R = fround(v), taken if R >= v+e, the next float32 if R < v-e. Sums of two or
+  three float32 are done exactly (TwoSum), because exact results lie on a rounding boundary and would always fall through. Used in transform, multiply, project, normals, frontFaces, breathe,
+  shadeIndex (acos through Math.asin, the result is a small integer), drawFlat, drawTextured, drawPerspective's blocks (3 % of the blocks take the exact path on random triangles, none of 132,720 differed), lines, metaballs, rings, curves.
+  Checked against the version before with 3000 random polygons per drawer (`fillPolygon`, `drawTextured` copy/add, `drawPerspective`, `mipLevel`): 0 differing, then with all pictures of both schedules.
+- One mistake on the way, found by that comparison: in the 8x8 mapper the step between pixels is that of the block's first row for all its rows; only the start values follow du's change.
+- **Work the original repeats for every picture** and the port now keeps: slot 1's and slot 2's curve shapes (all but one sine per point is fixed), slot 2's grid waves (17 + 33 cosines, not 2 x 561), slot 9's sines.
+  Slot 0: all operands are float32, so `Math.fround` of the double result is the 24-bit result; its replay for a jump to the end of the part went from 5.0 to 0.4 s in node.
+- **Player clock**: about 52 different pictures/s reached a 61 Hz screen although none was late: the clock was set again at every report of the worklet, whose jitter is larger than the 2 ms between tick and
+  refresh. Now steadied (`main.js clock`): 57-60. Three workers, up to 20 pictures ahead (was 9).
+- **Slots 7 and 11 at one picture per tick** (port, follow or render; four pictures of each looked at side by side): slot 7: 1760 pictures, background 7.0 loops/s (3.2), largest height step between columns 2692 (1127), so the cloth ripples 2.4
+  times as much, extra scroll 6989 (9814). Slot 11: 1434 pictures, 24414 units (25539); the streaks look the same in those four pictures (probably because the tube is drawn anew over most of the picture each time; not measured). It costs 18-24 ms a picture and every
+  picture is needed, in one worker: too slow for 14.3 ms today. Not changed. Ideas, none of them done:
+  - slot 11 on the native ticks: a real run of the original, can be checked with `rate_ref.mjs OUT all70`; needs the drawing about 1.5 times faster;
+  - slot 7 on the native ticks: also a real run, but visibly wilder than what is shown now;
+  - slot 7 at today's speed with pictures in between: the scroll and the angle and depth of the cloth are functions of the scroll, so they can go per tick (13 columns a step instead of 28), while background, height drift, zoom
+    and push advance on the captured frames only. That is no run of the original; no reference exists for the pictures in between.
+- **Tests**: `fftest.mjs` plays all 13 parts now, takes BIDI_PORT / HTTP_PORT, has its own profile per run, and says so when another browser holds the port (a headless Firefox of yesterday held 9341).
+- **Checks on the final code** (load average 5-11 from other jobs): rate_test 11281/11281, timing 0; port_par 5818/5818, timing 0, golden 0; seektest native 11281/11281 on noise, 728/728 jumps, longest 1.9 s; captured
+  5818/5818, 746/746, longest 1.6 s; fpu64_check 0 differing; perf: means 3.5-9.5 ms, slot 11 17.9; fftest all passed, 4293/4293 frames on time over all parts at load 7. Before the cut-over the player on the captured schedule was tested once more: one check
+  failed (slot 10, 246 of 262 on time, load 8), seeks 29/29. Stage tools, 0 differing: `rings_check`, `warp_check`, `amokk_drawer_check 1600`, `soejler_check 3338 3340`, `cloth_check 2544 2560`; the others (tunnel, thingie, glenz, rings_draw, ...) were not run again. Not checked: the sound, Chrome, a quiet or a slow machine.

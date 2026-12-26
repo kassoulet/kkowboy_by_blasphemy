@@ -1,11 +1,10 @@
-// tools/perf.mjs [LAST]: cost of the readable port alone (no oracle), one chained run from frame 1: ms/frame per part against the time the 70 Hz
+// tools/perf.mjs [LAST]: cost of the readable port alone (no oracle), one chained run from frame 1: ms/frame per part against the time the player's
 // schedule leaves for a frame, and what a player that starts frame k when it is due would do: `late` = frames finished after the next one is due.
-import './recorded.mjs';
 import os from 'os';
 import { Demo } from '../web/js/demo.js';
-import { frameCount } from '../web/js/timeline.js';
+import { frameCount, LAST as END } from '../web/js/timeline.js';
 import { loadAssets } from './assets.mjs';
-const LAST = +(process.argv[2] || 5818), t0 = performance.now(), demo = new Demo(await loadAssets()), load = performance.now() - t0, per = [];
+const LAST = +(process.argv[2] || END), t0 = performance.now(), demo = new Demo(await loadAssets()), load = performance.now() - t0, per = [];
 console.log('load average at start', os.loadavg().map(x => x.toFixed(2)).join(' '), '; assets and parts made in', load.toFixed(0), 'ms');
 let end = 0; const due = k => frameCount(k) * 1000 / 70;
 for (let k = 1; k <= LAST; k++) {
