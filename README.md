@@ -124,9 +124,13 @@ slot 12's second pass (brightness times a value that stays 0) is left out becaus
 ## Player (`web/`)
 `cd web && python3 -m http.server`. `main.js` = music, clock, controls; `js/worker.js` = the port; no picture is precomputed or stored. Square pixels (2:1), pause, seek.
 
-- **Clock**: libopenmpt's position in `KKOWBOY.XM` (chiptune3). Tick count / 70 minus 0.0876 s = music time: on the 885 cues of the 13 parts the difference to libopenmpt's
-  row times is 0.082-0.093 s, i.e. one tick. Frame k is shown when its last tick is reached. The capture starts at 1.6 s, so frame 1 stands before that.
-  The position reports come a few ms early or late; the player's clock runs on the computer's timer and is drawn towards them (twice the difference per second, at once from 40 ms on).
+- **Clock** (since 2026-12-27): the picture follows the clock the sound is played by (`AudioContext.currentTime`, smoothed, `js/playclock.js`), and the module (libopenmpt through chiptune3) is put at the picture's time to the sample.
+  Before, a jump used libopenmpt's own positioning, which goes on to the next row: music and picture then stood 40 ms on average, at most 80 ms, after the place asked for (2,010 jumps in node); now 0.0 ms.
+  The music against the picture, measured on the samples in headless Firefox (`node tools/musictest.mjs`): within 3.1 ms after the start and after 13 jumps, three of them into the pattern loop of order 10, and 7.2 ms at most, when started
+  again from the end; the version before was within 3.8 ms in the same places, so only the places were wrong. Without sound the computer's timer runs the demo.
+  Tick count / 70 minus 0.0876 s = music time: on the 885 cues of the 13 parts the difference to libopenmpt's row times is 0.082-0.093 s, i.e. one tick. Frame k is shown when its last tick is reached. The capture starts at 1.6 s, so
+  frame 1 stands before that. The rows are as they were: `node tools/rowtest.mjs`, all 2,456 rows including the pattern loop, no drift to the end (0.00 ms at 48 kHz, which the player asks for, 0.18 ms at 44.1), 136 jumps land in the right row.
+- **An old picture after a jump**: a picture that a worker finished late could replace a newer one for a moment, or for as long as a pause lasted. Such a picture is now dropped (`main.js`, `draw`).
 - **Live drawing**: three workers take turns, at most 20 frames (0.29 s) ahead of the clock (slot 11 is drawn by one of them, since its picture feeds the next). A frame that would come too late is not
   drawn, only its state is followed, so what is on the screen is always an exact frame.
 - **Frame rate**: the original draws one picture, then waits (0x1d450) for at least one tick of its 70 Hz timer, without waiting for the screen's retrace: a fast PC shows 70 pictures a
@@ -170,8 +174,8 @@ slot 12's second pass (brightness times a value that stays 0) is left out becaus
 - **Browser test** (`node tools/fftest.mjs`, headless snap Firefox, 61 refreshes/s, 2026-12-27, run in pieces with `--parts`, load average 2-5): In 14 stretches of 4.5-6 s, one or more in every part, every frame that was current at a display refresh was shown at it, 4276 of 4276: 59-60 different pictures a second in the parts that run at the native rate (45 in the first stretch, which begins with a still picture). One check failed once (the text of the page read before its first refresh, in the test, not the player), passed when repeated. A 60 Hz screen
   cannot show all 70. Pause holds clock and frame; 35/35 seeks show the right frame with 0 differing canvas bytes against the chained run in node, longest 1.4 s (0.3 s since the saved states; the whole test repeated with them, all passed); end of the music and playing again work; no console error.
   With more load (8-14) three runs on 2026-12-26, on versions a little slower, had one to three parts under the test's limit of 95 % on time (worst: slot 9, 248 of 342); not tried on a slower machine.
-- **Firefox**: the page froze for good in 3 test runs while the clock read `AudioContext.outputLatency`; without it 60/60 loads play. So in Firefox the picture is early by
-  the sound output's delay (not measured); other browsers still use the value.
+- **Firefox**: the page froze for good in 3 test runs while the clock read `AudioContext.outputLatency`; without it 60/60 loads play. The player no longer reads it in any browser, so the picture is early by
+  the sound output's delay (not measured).
 - Not checked: Chrome and Safari, phones, and the sound, which nobody has listened to (libopenmpt is not the original MIDAS player).
 
 ## Known limits

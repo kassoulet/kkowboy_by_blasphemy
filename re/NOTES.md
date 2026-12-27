@@ -708,3 +708,13 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
 - After a jump the other workers wait until the picture has arrived: with their work going on beside it, jumps on a new page took longer (2020 against 1503 ms, but at load 5.1 against 3.8).
 - **Checks on the final code**: rate_test 11281/11281, timing 0; seektest 11281/11281 on noise, 728/728 and 731/731; port_par 5818/5818, timing 0, golden 0; with RECORDED=1 5818/5818, 746/746 and 752/752; fftest in three pieces all passed, 35/35 seeks with 0 differing bytes, longest 0.3 s,
   every frame on time in all stretches; `tools/jumptest.mjs` (new) in the README. Not checked: Chrome, a slow machine, one worker (`?workers=1`).
+
+
+## Session 33 (2026-12-27): jumps to the asked time, the shared clock
+- `setPos` (openmpt_module_set_position_seconds) lands on the next row: 40 ms late on average, 80 at most (a row lasts 80 ms), node, 2,010 jumps. The player waited for the module's report and moved the picture to it, so music and picture
+  agreed (musictest on the old version: -3.8 to 1.8 ms) but stood after the place asked for. Now `setPosAt` and `js/playclock.js`, as in the other ports; the wait for the first report is gone.
+- The module's own pattern loop (order 10, rows 0-1 three times) and break (order 14) come out of libopenmpt as in `timeline.js`: 2,456 rows, 80 ms each, exact at 48 kHz, 0.18 ms at 44.1 (blocks of 16 samples). Jumps into the loop come out in the right round.
+- The end is now the clock's (196.48 s), before the module's own (196.58 s). If the module does run out first (a page in the background) it is loaded again.
+- Found while testing without sound: after a jump 1.5 s into playing, frame 7341 stayed on the screen in a pause at 7427. A worker had delivered it late and `draw` took it, the newest in the queue but older than the one shown. Dropped now.
+- Checks on the final code: rowtest, musictest all passed; fftest parts 0-12 passed before the last fix (every frame on time, 35/35 seeks with 0 differing bytes, longest 0.32 s), parts 4, 9 and 11 again after it; no sound (AudioContext removed): play, jump, pause, end, play again. jumptest: old and new version
+  alike, side by side (1555 and 1594 ms at the moment the page is ready, load 4.3 and 5.0; its limit of 1500 fails for both, as when the saved states were made, 1502). The port's pictures are not touched. Not checked: the sound by ear, Chrome.
