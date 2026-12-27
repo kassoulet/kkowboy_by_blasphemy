@@ -12,7 +12,7 @@ that come only from looking at the frames are marked *(from the picture)*.
 
 ![one frame per part](figures/parts.png)
 
-*Figure: one frame of each of the 13 parts of the script, from the Unicorn golden run (identical to the port's output from frame 3 on). Times are
+*Figure: one frame of each of the 13 parts of the script, from the Unicorn golden run (identical to the port's output). Times are
 music time, `ticks/70 + 1.6 s` as in the README.*
 
 ## 1. Display and timing
@@ -39,8 +39,8 @@ table, read from the post-init snapshot:
 |---|---|---|---|---|---|
 | 1 | 00:00 - 05:00 | 0 / 1.6 s | 0x10594c, 0x312d0 | kklogoo, rast | 04:20 |
 | 2 | 05:00 - 08:0a | 416 / 25.6 s | 0x1058d4, 0x2e120 | os1, os2, os3 | 05:10 05:34 06:10 06:30 07:10 07:32 (and 04:10, 04:32, which cannot fire) |
-| 3 | 08:04 - 0a:0a | 1048 / 41.8 s | 0x1057c4, 0x29bb0 | - | 08:10 08:20 08:30 |
-| 4 | 0a:0a - 0c:0a | 1288 / 52.3 s | 0x10592c, 0x2f540 | objekkt.3ds, glenzb | 0a:0a 0a:18 0a:1c 0a:2a 0b:0a 0b:18 0b:1c 0b:2a 0b:30 |
+| 3 | 08:04 - 0a:0a | 1049 / 41.8 s | 0x1057c4, 0x29bb0 | - | 08:10 08:20 08:30 |
+| 4 | 0a:0a - 0c:0a | 1289 / 52.3 s | 0x10592c, 0x2f540 | objekkt.3ds, glenzb | 0a:0a 0a:18 0a:1c 0a:2a 0b:0a 0b:18 0b:1c 0b:2a 0b:30 |
 | 5 | 0c:0a - 0e:0a | 1583 / 62.6 s | 0x10588c, 0x2cd20 | circ0000-0070, cldsmap2, amokk2.3ds | rows x4 and xa of every 16, 0c:14 - 0e:0a (16 cues) |
 | 6 | 0e:0a - 10:0a | 1929 / 72.8 s | 0x10590c, 0x2ec90 | thingie3.3ds, coloursp, clrtext | 0f:0a |
 | 7 | 10:0a - 13:10 | 2151 / 79.5 s | 0x105834, 0x2bc50 | kkbback, kkbtop, kkbbot | 16 positions in 10:12 - 12:3a (and six in 13:xx, which cannot fire) |
@@ -115,23 +115,33 @@ and on the cue 04:20 the whole picture fades to black over 1.67 s (`1 - (t - t_c
 ### 4.2 "purple + blasphemy" (25.6 - 41.5 s)
 
 The group names on a dark teal background with a black swirl. `os1.png` ("purp"), `os2.png` (the swirl with the middle of the line) and
-`os3.png` ("asphemy") are three alpha sprites (three calls to 0x372c0). The part's helper class is `moving_point` and its `event` reacts to six
-positions in pairs (05:10/05:34, 06:10/06:30, 07:10/07:32), so the pieces are moved on cues *(the motion itself was not decoded)*. It also calls
-the curve drawer (0x36550) and the 3D matrix code; what those draw was not identified.
+`os3.png` ("asphemy") are three alpha sprites (three calls to 0x372c0) that stand still. Behind them turns a **blue glowing curve in 3D**
+(0x2e120): 1024 points, joined by the additive curve drawer (0x36550). Point `i` lies on a ring of radius `80 (0.7 + 0.3 sin(7w + 0.005 d))`
+(`w = 2 pi i / 1024`, `d` = time in the part, 1/100 s), so the ring has seven slow waves; around it the curve winds in 256 small loops whose
+two radii swell and shrink. The ring is tilted by -0.8 and turns by `0.0031 d`. A point's brightness falls with the cube of its distance, and flashes
+(`0.8 + 0.8 * 0.5^(0.018 (t - cue))`) on the cues 05:10, 05:34, 06:10, 06:30, 07:10 and 07:32.
 
-### 4.3 Part 3 (41.5 - 52.3 s): an almost black part
+### 4.3 Two curves and a warp (41.5 - 52.3 s)
 
-Render 0x29bb0, helper classes `spline_point` and `image32`, cues 08:10/08:20/08:30 (each calls the x-rotation 0x43c10). It renders into a
-smaller image32 and **doubles it** to 512x256 with packed averages (0x298f0, asm write-up 9). In the golden run, and therefore in the port,
-these ~240 frames are nearly black: dark green shapes, no channel above 62/255, about 11 distinct colours per frame. Whether a real PC shows
-something brighter here (an uninitialised value, a dependency on the "No Sound" device) was **not investigated**.
+Render 0x29bb0. Two curves, **blue and orange**, each a coil of 200 points wound around a ring, half a turn apart. The cues
+08:10/08:20/08:30 choose another tilt of the camera and bend the figure about the x axis by an angle that grows with x, a bend that halves
+every few ticks. Everything is drawn in a small 256x128 view:
+
+1. The view is cleared to a dark blue; the right half of the buffer keeps the picture before. The two curves are added to it.
+2. The view is smeared through a **grid of 8x8 cells** whose corners move on cosines: every pixel becomes 7/8 of a bilinear sample
+   taken nearer the centre and 1/8 of itself. This is done in place, so a pixel can fetch one that has already been smeared, which draws the streaks out.
+3. The view is **doubled** to 512x256 with packed averages (0x298f0, asm write-up 9).
+4. The curves are drawn once more on the doubled picture, sharp.
+
+An earlier version of this page called this part "almost black" and said nothing about the curve of the part before. That was an error of our emulation, not of
+the demo: see the README, "The error of the first version".
 
 ### 4.4 objekkt / glenz (52.3 - 62.6 s)
 
 Background: the 8-bit picture `glenzb.png` (a dimensioned blueprint, "3.9000 m", "22.0000 m"), expanded by 0x3aa20. On it, the 3DS object
 `objekkt.3ds` (object `Hedra01`) drawn translucently as a stack of glowing orange layers *(from the picture)*. The part object (0x782ae8) keeps
 a palette ramp (fields +0x14/+0x1c, `re/NOTES.md` Session 10) that its `event` handler 0x2faf0 restarts on nine cues (0a:0a ... 0b:30), the
-flashes on the beat. This is the part where the x87 starts running with **round-up** rounding (frame 1290), and the first in which an extended-precision compare decided which script entry ran in which
+flashes on the beat. This is the part where the x87 starts running with **round-up** rounding (frame 1291), and the first in which an extended-precision compare decided which script entry ran in which
 frame (README).
 
 ### 4.5 circ frames + amokk2 (62.6 - 72.8 s)

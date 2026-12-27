@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Regenerate the write-up figures from the Unicorn golden run and the extracted assets.
-Needs re/golden/run4 (git-ignored, see README) and re/assets (re/extract_dat.py).
+Needs re/golden/run5 (git-ignored, see README) and re/assets (re/extract_dat.py).
 Usage: ~/venv/bin/python figures/make_figures.py   (from the kkowboyf directory)"""
 import json, os, struct, zlib
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-G = os.path.join(R, 're/golden/run4')
+G = os.path.join(R, 're/golden/run5')
 A = os.path.join(R, 're/assets')
 OUT = os.path.join(R, 'figures')
 FONT = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf', 13)
@@ -48,7 +48,7 @@ def grid(tiles, cols, w, h, pad=4, bg=(24, 24, 24)):
     return out
 
 # 1. one frame per part (the 13 entries of the script at ds:0x10bd3c)
-PARTS = [(300, '1 logo: halftone K + rays'), (700, '2 purple + blasphemy'), (1180, '3 0x29bb0 (dark)'),
+PARTS = [(300, '1 logo: halftone K + rays'), (700, '2 purple + blasphemy'), (1180, '3 two curves in a warp'),
          (1420, '4 objekkt / glenzb'), (1800, '5 circ frames + amokk2'), (2080, '6 thingie3 net'),
          (2300, '7 kkowballs'), (2900, '8 greetings'), (3480, '9 soejler pillars'),
          (3960, '10 four boxes'), (4740, '11 hair tunnel'), (4990, '12 blur tunnel + credits'),

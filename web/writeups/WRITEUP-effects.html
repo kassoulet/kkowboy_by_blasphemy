@@ -72,9 +72,9 @@ id="toc-41-logo-16---256-s-a-halftone-k-and-light-rays">4.1 Logo (1.6 -
 <li><a href="#42-purple--blasphemy-256---415-s"
 id="toc-42-purple--blasphemy-256---415-s">4.2 "purple + blasphemy" (25.6
 - 41.5 s)</a></li>
-<li><a href="#43-part-3-415---523-s-an-almost-black-part"
-id="toc-43-part-3-415---523-s-an-almost-black-part">4.3 Part 3 (41.5 -
-52.3 s): an almost black part</a></li>
+<li><a href="#43-two-curves-and-a-warp-415---523-s"
+id="toc-43-two-curves-and-a-warp-415---523-s">4.3 Two curves and a warp
+(41.5 - 52.3 s)</a></li>
 <li><a href="#44-objekkt--glenz-523---626-s"
 id="toc-44-objekkt--glenz-523---626-s">4.4 objekkt / glenz (52.3 - 62.6
 s)</a></li>
@@ -132,9 +132,8 @@ frames are marked <em>(from the picture)</em>.</p>
 <h2 id="0-at-a-glance">0. At a glance</h2>
 <p><img src="figures/parts.png" alt="one frame per part" /></p>
 <p><em>Figure: one frame of each of the 13 parts of the script, from the
-Unicorn golden run (identical to the port's output from frame 3 on).
-Times are music time, <code>ticks/70 + 1.6 s</code> as in the
-README.</em></p>
+Unicorn golden run (identical to the port's output). Times are music
+time, <code>ticks/70 + 1.6 s</code> as in the README.</em></p>
 <h2 id="1-display-and-timing">1. Display and timing</h2>
 <ul>
 <li><strong>Truecolour, not palette.</strong> The demo asks the VBE for
@@ -203,7 +202,7 @@ fire)</td>
 <tr>
 <td>3</td>
 <td>08:04 - 0a:0a</td>
-<td>1048 / 41.8 s</td>
+<td>1049 / 41.8 s</td>
 <td>0x1057c4, 0x29bb0</td>
 <td>-</td>
 <td>08:10 08:20 08:30</td>
@@ -211,7 +210,7 @@ fire)</td>
 <tr>
 <td>4</td>
 <td>0a:0a - 0c:0a</td>
-<td>1288 / 52.3 s</td>
+<td>1289 / 52.3 s</td>
 <td>0x10592c, 0x2f540</td>
 <td>objekkt.3ds, glenzb</td>
 <td>0a:0a 0a:18 0a:1c 0a:2a 0b:0a 0b:18 0b:1c 0b:2a 0b:30</td>
@@ -405,23 +404,40 @@ the brightness scaler).</p>
 <p>The group names on a dark teal background with a black swirl.
 <code>os1.png</code> ("purp"), <code>os2.png</code> (the swirl with the
 middle of the line) and <code>os3.png</code> ("asphemy") are three alpha
-sprites (three calls to 0x372c0). The part's helper class is
-<code>moving_point</code> and its <code>event</code> reacts to six
-positions in pairs (05:10/05:34, 06:10/06:30, 07:10/07:32), so the
-pieces are moved on cues <em>(the motion itself was not decoded)</em>.
-It also calls the curve drawer (0x36550) and the 3D matrix code; what
-those draw was not identified.</p>
-<h3 id="43-part-3-415---523-s-an-almost-black-part">4.3 Part 3 (41.5 -
-52.3 s): an almost black part</h3>
-<p>Render 0x29bb0, helper classes <code>spline_point</code> and
-<code>image32</code>, cues 08:10/08:20/08:30 (each calls the x-rotation
-0x43c10). It renders into a smaller image32 and <strong>doubles
-it</strong> to 512x256 with packed averages (0x298f0, asm write-up 9).
-In the golden run, and therefore in the port, these ~240 frames are
-nearly black: dark green shapes, no channel above 62/255, about 11
-distinct colours per frame. Whether a real PC shows something brighter
-here (an uninitialised value, a dependency on the "No Sound" device) was
-<strong>not investigated</strong>.</p>
+sprites (three calls to 0x372c0) that stand still. Behind them turns a
+<strong>blue glowing curve in 3D</strong> (0x2e120): 1024 points, joined
+by the additive curve drawer (0x36550). Point <code>i</code> lies on a
+ring of radius <code>80 (0.7 + 0.3 sin(7w + 0.005 d))</code>
+(<code>w = 2 pi i / 1024</code>, <code>d</code> = time in the part,
+1/100 s), so the ring has seven slow waves; around it the curve winds in
+256 small loops whose two radii swell and shrink. The ring is tilted by
+-0.8 and turns by <code>0.0031 d</code>. A point's brightness falls with
+the cube of its distance, and flashes
+(<code>0.8 + 0.8 * 0.5^(0.018 (t - cue))</code>) on the cues 05:10,
+05:34, 06:10, 06:30, 07:10 and 07:32.</p>
+<h3 id="43-two-curves-and-a-warp-415---523-s">4.3 Two curves and a warp
+(41.5 - 52.3 s)</h3>
+<p>Render 0x29bb0. Two curves, <strong>blue and orange</strong>, each a
+coil of 200 points wound around a ring, half a turn apart. The cues
+08:10/08:20/08:30 choose another tilt of the camera and bend the figure
+about the x axis by an angle that grows with x, a bend that halves every
+few ticks. Everything is drawn in a small 256x128 view:</p>
+<ol type="1">
+<li>The view is cleared to a dark blue; the right half of the buffer
+keeps the picture before. The two curves are added to it.</li>
+<li>The view is smeared through a <strong>grid of 8x8 cells</strong>
+whose corners move on cosines: every pixel becomes 7/8 of a bilinear
+sample taken nearer the centre and 1/8 of itself. This is done in place,
+so a pixel can fetch one that has already been smeared, which draws the
+streaks out.</li>
+<li>The view is <strong>doubled</strong> to 512x256 with packed averages
+(0x298f0, asm write-up 9).</li>
+<li>The curves are drawn once more on the doubled picture, sharp.</li>
+</ol>
+<p>An earlier version of this page called this part "almost black" and
+said nothing about the curve of the part before. That was an error of
+our emulation, not of the demo: see the README, "The error of the first
+version".</p>
 <h3 id="44-objekkt--glenz-523---626-s">4.4 objekkt / glenz (52.3 - 62.6
 s)</h3>
 <p>Background: the 8-bit picture <code>glenzb.png</code> (a dimensioned
@@ -432,7 +448,7 @@ picture)</em>. The part object (0x782ae8) keeps a palette ramp (fields
 +0x14/+0x1c, <code>re/NOTES.md</code> Session 10) that its
 <code>event</code> handler 0x2faf0 restarts on nine cues (0a:0a ...
 0b:30), the flashes on the beat. This is the part where the x87 starts
-running with <strong>round-up</strong> rounding (frame 1290), and the
+running with <strong>round-up</strong> rounding (frame 1291), and the
 first in which an extended-precision compare decided which script entry
 ran in which frame (README).</p>
 <h3 id="45-circ-frames--amokk2-626---728-s">4.5 circ frames + amokk2

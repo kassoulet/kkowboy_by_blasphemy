@@ -57,7 +57,7 @@
 <p>MIDAS reprograms the PC timer to 70 Hz. Its interrupt handler plays the module and calls the demo's tick callbacks, which advance a tick counter and a small ring of (music position, time) samples. The demo reads its time only at the start of a frame and paces itself by polling a frame counter in a wait loop at the end of the frame. So the picture is driven by the 70 Hz tick count, and through it by the music, not by the frame rate: a slow PC drops frames but stays in sync.</p>
 
 <h3>The floating point</h3>
-<p>All geometry runs on the x87 FPU. The first scenes run it in its default 24-bit precision; from frame 1290 the code switches the control word to <b>64-bit precision with rounding toward +infinity</b> (and to other rounding modes around <code>frndint</code>), and keeps extended-precision values on the FPU stack across comparisons that decide which script entries run. These details turned out to matter for an exact port: see <a href="porting.html#x87">the x87 model</a>.</p>
+<p>All geometry runs on the x87 FPU. The first scenes run it at 64-bit precision, rounding to nearest; from frame 1291 the 3D face drawers switch it to <b>rounding toward +infinity</b> (and to other rounding modes around <code>frndint</code>), and keeps extended-precision values on the FPU stack across comparisons that decide which script entries run. These details turned out to matter for an exact port: see <a href="porting.html#x87">the x87 model</a>.</p>
 
 <h2>FILE_ID.DIZ</h2>
 <pre class="ascii"> FINAL KKOWBOY

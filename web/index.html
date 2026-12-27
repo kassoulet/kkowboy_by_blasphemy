@@ -28,18 +28,19 @@ p.k{max-width:900px;opacity:.75;text-align:center;margin:0 16px 8px}:root:fullsc
 <section class="sec" id="what"><h2>What you are watching</h2>
 <p><b>kkowboy</b> is a 3-minute truecolor demo for DOS by <b>Blasphemy</b> and <b>Purple</b> with music by <b>mellow-d / TPOLM</b> (<a href="about.html">more about the original</a>). Its thirteen parts were reverse engineered from <code>KKOWBOY.EXE</code> and rewritten as readable JavaScript, one module per part (<code>js/scenes/</code>) plus the shared 3D, curve and picture code; three Web Workers compute each picture when the music reaches it, from the demo's own data file. No picture is stored. The pixels were compared byte for byte with frames captured from the original running in an emulator (<a href="porting.html">how it was done</a>).</p>
 <table><tr><th>frames</th><th>result against the emulated original</th></tr>
-<tr><td>3 .. 5818</td><td><b>exact</b>: 0 differing bytes, every frame of the emulated run (30 pictures a second on average)</td></tr>
-<tr><td>the player's 11281 frames</td><td><b>exact</b> against the recompiled original run at the same rate; the emulator was not run at it</td></tr>
-<tr><td>1, 2</td><td>differ (~100 k bytes); believed to be an artefact of the emulator capture (an uninitialised stack read), not of the port</td></tr></table>
+<tr><td>1 .. 5818</td><td><b>exact</b>: 0 differing bytes, every frame of the emulated run (30 pictures a second on average)</td></tr>
+<tr><td>the player's 11281 frames</td><td><b>exact</b> against the recompiled original run at the same rate; the emulator was not run at it</td></tr></table>
+<p>Until 27 December 2026 the first minute was shown wrong here: green edges on the title, no curve behind "purple + blasphemy", an almost black part after it. The mistake was in our emulation of the original, so the comparison did not see it (<a href="porting.html#x87">how it happened</a>).</p>
 <p>The picture is the 512x256 window the demo draws in the middle of a 640x480 VESA screen, so it is shown with <b>square pixels (2:1)</b>, not stretched to 4:3. The music is the original <code>KKOWBOY.XM</code> played by libopenmpt; it is not the original MIDAS player. The picture follows libopenmpt's position, within one 70 Hz tick of the demo's own music cues. As on a fast PC of the time there is a new picture for every tick, 70 a second, or as many as your screen shows; two parts (the cloth and the tunnel) move by a fixed amount per picture and keep the pictures of the emulated run, 32 and 15 a second. The recording starts 1.6 s into the first part, so frame 1 stands still until then.</p>
 </section>
 
 <section class="sec" id="gallery"><h2>Scenes</h2>
-<p>Frames rendered from the emulator capture of the original. Click one to jump there.</p>
+<p>Frames of the emulated original's schedule. Click one to jump there.</p>
 <div class="gal">
 <a href="?t=3.1" data-t="3.1"><img loading="lazy" src="assets/f0030.webp" alt="white sun flash" width="512" height="256"><span><b>0:03</b> frame 30 - the opening sun flash</span></a>
 <a href="?t=15.3" data-t="15.3"><img loading="lazy" src="assets/f0250.webp" alt="kkowboy logo" width="512" height="256"><span><b>0:15</b> frame 250 - the KKOWBOY logo</span></a>
 <a href="?t=30.8" data-t="30.8"><img loading="lazy" src="assets/f0600.webp" alt="purple + blasphemy" width="512" height="256"><span><b>0:30</b> frame 600 - purple + blasphemy</span></a>
+<a href="?t=46.2" data-t="46.2"><img loading="lazy" src="assets/f1150.webp" alt="a blue and an orange curve, smeared" width="512" height="256"><span><b>0:46</b> frame 1150 - two curves in a warp</span></a>
 <a href="?t=57.6" data-t="57.6"><img loading="lazy" src="assets/f1440.webp" alt="flare over a 3D scene" width="512" height="256"><span><b>0:57</b> frame 1440 - flare over a 3D scene</span></a>
 <a href="?t=67.1" data-t="67.1"><img loading="lazy" src="assets/f1740.webp" alt="3d kkowboy text over rings" width="512" height="256"><span><b>1:07</b> frame 1740 - "3d kkowboy" over rings</span></a>
 <a href="?t=76.2" data-t="76.2"><img loading="lazy" src="assets/f2040.webp" alt="orange faceted object" width="512" height="256"><span><b>1:16</b> frame 2040 - faceted object</span></a>

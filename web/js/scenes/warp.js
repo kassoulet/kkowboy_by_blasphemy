@@ -3,6 +3,7 @@
 // Original: part vtable 0x1057c4, setup 0x29a90, render 0x29bb0, cues 0x2a350 (re/NOTES.md Session 18).
 // x87: 64-bit precision, round to nearest. The values of a frame go through the 64-bit model, those of a point through doubles.
 import * as E from '../fpu64.js';
+import { EPS, near32 } from '../round.js';
 import { sin, cos } from '../libm.js';
 import { Curves } from '../curve.js';
 import { identity, multiply, rotateX, rotateY, rotationZ, translate, transform } from '../three/matrix64.js';
@@ -143,11 +144,11 @@ export class WarpScene {
   }
   // what does not change with time at the 200 points of curve j: the original computes it again for every picture
   static pointShape(j) {
-    const phase = F(j * TAU * 0.5);
+    const phase = F(j * TAU * 0.5), turns = (n, i) => mul(mul(r(i), r(n * TAU)), r(0.005));   // angle at point i of a turn n times round
     return Array.from({ length: 200 }, (_, i) => {
-      const thrice = i * 3 * TAU * 0.005, v = thrice + phase, u = i * 50 * TAU * 0.005;
-      const N = multiply(multiply(rotateX(F(cos(v) * 0.2), 0), rotationZ(F(sin(v) * 0.2), 0), 0), rotateY(F(i * TAU * 0.005), 0), 0);
-      return { thrice, N, cu: cos(u), su: sin(u), cv: cos(v), sv: sin(v) };
+      const thrice = turns(3, i), v = add(thrice, r(phase)), u = turns(50, i);
+      const N = multiply(multiply(rotateX(f32(mul(E.cos(v), r(0.2))), 0), rotationZ(f32(mul(E.sin(v), r(0.2))), 0), 0), rotateY(f32(turns(1, i)), 0), 0);
+      return { thrice: thrice.h, N, cu: E.cos(u), su: E.sin(u), cv10: mul(E.cos(v), r(10)), sv10: mul(E.sin(v), r(10)) };
     });
   }
   // the 200 points of curve j (0, 1) on the 256x128 view: a coil of radius 6 to 14 wound around a ring, then bent about the x axis by an angle
@@ -155,8 +156,12 @@ export class WarpScene {
   curvePoints(j, M, bend, wave) {
     const pts = this.points[j], p = [0, 0, 0], shape = this.shapes[j];
     for (let i = 0; i < 200; i++) {
-      const { thrice, N, cu, su, cv, sv } = shape[i], coil = F(sin(wave + thrice) * 4 + 10);
-      transform(N, F(coil * cu + 42 + cv * 10), F(sv * 10 + su * coil), 0, 0, p);
+      const { thrice, N, cu, su, cv10, sv10 } = shape[i], coil = F(sin(wave + thrice) * 4 + 10);
+      let x = near32(coil * cu.h + 42 + cv10.h, 64 * EPS), y = near32(sv10.h + coil * su.h, 32 * EPS);
+      // where a cosine is 0 but for its last bits, the sum lies halfway between two float32 but for the same bits: only the 64-bit model rounds it the right way
+      if (x !== x) x = f32(add(add(mul(cu, r(coil)), r(42)), cv10));
+      if (y !== y) y = f32(add(sv10, mul(su, r(coil))));
+      transform(N, x, y, 0, 0, p);
       transform(rotateX(F(bend * p[0]), 0), p[0], p[1], p[2], 0, p);
       transform(M, p[0], p[1], p[2], 0, p);
       const z = Math.max(5, p[2]), pt = pts[i];

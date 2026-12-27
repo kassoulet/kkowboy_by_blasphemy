@@ -200,7 +200,7 @@ x87's 64-bit mantissa; the result is the bit-exact equivalent of
 rounding.</p>
 <p>It is also the clearest example of why the port needed a faithful
 x87: that final rounding follows the <strong>rounding-control
-field</strong> of the FPU control word, and from frame 1290 on the guest
+field</strong> of the FPU control word, and from frame 1291 on the guest
 runs with RC = round up (see section 13).</p>
 <p>The driver at 0x31470 walks rows from the centre row outwards (first
 upwards, <code>sub ebp,0x800</code> = one 512x4-byte row per step, then
@@ -644,12 +644,45 @@ and the control word (0x50ae2)</h2>
 <p>Watcom's C cast helper, called before every <code>fistp</code> in the
 C code (<code>(int)x</code> truncates). It is the same routine as in
 other Watcom demos; what is unusual here is the <em>rest</em> of the
-time: from frame 1290 on, the control word outside <code>__CHP</code> is
-<strong>0xb3f</strong> (64-bit precision, round up), probably set once
-by a library call (not located). Everything else in this write-up that
-rounds through the FPU (section 1's <code>fstp qword</code>, section
-10's <code>fistp</code>, section 12's <code>frndint</code>, every
-<code>fstp dword</code> of a vertex) inherits that.</p>
+time. The word changes three times on the way:</p>
+<table>
+<thead>
+<tr>
+<th>where</th>
+<th>loads</th>
+<th>effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x5bb02, 0x69f3d (Watcom start-up)</td>
+<td><code>fninit</code>, then 0x127f</td>
+<td>53 bits, to nearest</td>
+</tr>
+<tr>
+<td>0x3d016 (<code>finit</code> at the start of the normals routine
+0x3d000, run while the parts load)</td>
+<td>0x37f</td>
+<td><strong>64 bits</strong>, to nearest: the state in which the demo
+starts, up to frame 1291</td>
+</tr>
+<tr>
+<td>0x45500 and the other face drawers (<code>fldcw</code>, 0x451b7,
+0x45968, 0x45daa, ...)</td>
+<td>0xb3f</td>
+<td>64 bits, <strong>round up</strong>, never restored; from frame 1291
+to the end</td>
+</tr>
+</tbody>
+</table>
+<p>Later calls of 0x3d000 go back to nearest until the next face.
+Everything else in this write-up that rounds through the FPU (section
+1's <code>fstp qword</code>, section 10's <code>fistp</code>, section
+12's <code>frndint</code>, every <code>fstp dword</code> of a vertex)
+inherits that. The first two are the reason the demo needs its
+precision: section 1's trick keeps three colour channels in one number,
+about 40 bits, and section 3's needs 52. At 24 bits the first gives
+green edges and the second puts every splat in the corner.</p>
 <hr />
 <h2 id="what-made-the-port-hard">What made the port hard</h2>
 <p>The port (<code>web/js/</code>) is readable JavaScript, one module
@@ -658,7 +691,7 @@ under Unicorn (README). It was checked against an offline static
 recompile of the whole program (<code>re/rc/x86js.py</code>), which had
 to be made exact first. Two things took most of the time there, both in
 the x87, and the port follows the same rules
-(<code>web/js/fpu24.js</code>, <code>fpu64.js</code>):</p>
+(<code>web/js/fpu64.js</code>):</p>
 <ul>
 <li><strong>Extended precision with directed rounding.</strong> With CW
 0xb3f every add/mul/div/sqrt rounds to a 64-bit mantissa
@@ -679,11 +712,16 @@ computes <code>fsin/fcos/fpatan/f2xm1/fyl2x</code> with the host's glibc
 on doubles, so the port uses a double-double libm that agrees with glibc
 on every input the demo hits. Interrupt timing in the golden is
 "flip-locked" (the ticks of a frame are delivered at the frame-wait
-loop), not what a real 1997 PC would interleave mid-frame; frames 1 and
-2 of the golden read uninitialised stack and are believed wrong in the
-golden itself. The result is exact against <em>this</em> reference
-(frames 3-5818, 0 differing bytes), not verified against real
-hardware.</li>
+loop), not what a real 1997 PC would interleave mid-frame. The result is
+exact against <em>this</em> reference (frames 1-5818, 0 differing
+bytes), not verified against real hardware.</li>
+<li><strong>A reference can be wrong too.</strong> Until 27 December
+2026 the emulator's checkpoint had lost the FPU state, so the first
+three parts (52 seconds) were computed with control word 0, at 24 bits.
+The recompile started from the same checkpoint, so the two agreed with
+each other, and the port agreed with both, on pictures no PC ever
+showed: the packed-channel trick of section 1 and the magic-number cast
+of section 3 need more than 24 bits. See section 13 and the README.</li>
 </ul>
 </body>
 </html>
