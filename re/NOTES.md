@@ -674,3 +674,27 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
 - **Checks on the final code** (load average 5-11 from other jobs): rate_test 11281/11281, timing 0; port_par 5818/5818, timing 0, golden 0; seektest native 11281/11281 on noise, 728/728 jumps, longest 1.9 s; captured
   5818/5818, 746/746, longest 1.6 s; fpu64_check 0 differing; perf: means 3.5-9.5 ms, slot 11 17.9; fftest all passed, 4293/4293 frames on time over all parts at load 7. Before the cut-over the player on the captured schedule was tested once more: one check
   failed (slot 10, 246 of 262 on time, load 8), seeks 29/29. Stage tools, 0 differing: `rings_check`, `warp_check`, `amokk_drawer_check 1600`, `soejler_check 3338 3340`, `cloth_check 2544 2560`; the others (tunnel, thingie, glenz, rings_draw, ...) were not run again. Not checked: the sound, Chrome, a quiet or a slow machine.
+
+
+## Session 31 (2026-12-27): the lost x87 control word; slots 0-3 corrected
+- **Report**: a user saw green pixels around the KKOWBOY title and did not remember them from the original. Port, recompile and golden all had them.
+- **Cause**: `ck.pkl` (re/full.py) held registers and memory but not the FPU state. A new Unicorn instance starts with control word 0 (24 bits, to nearest), so everything from chunk 1700 on ran at 24 bits until slot 3's first face
+  drawer loaded 0xb3f. The snapshot had no control word either and the recompile started at 0: golden and recompile agreed. "The captured CW 0" of Sessions 16-29 is this error, not the demo.
+- **The word really in force**: full.py from the program's entry with `CWLOG=` (`re/cwlog.py`): 0 -> 0x37f at 0x5bb02 (fninit) -> 0x127f at 0x69f3d (Watcom start-up) -> 0x37f at 0x3d016 (finit in the normals routine 0x3d000, chunk 17,
+  while the parts load); 0x37f at the end of the load and at frame 0. 0x50af0/0x50af5 set 0x1f.. for one frndint and restore. So slots 0-2 run at **64 bits, to nearest**; slot 3's first face loads 0xb3f (up), which nothing but 0x3d000's finit changes.
+- **What was computed while loading was right**: the new snapshot (regs, all pages) equals the old one byte for byte. The control word is now in `snap.json` (`cw`), the FPU state in every checkpoint (`E.fpu_state`, `E.load_ck` refuses one without).
+- **Slot 0's start state** is now reproduced: scale 0.41897791624069214 and the one radius 111.903 from the counts 111 and 115 alone. The mismatch noted in Session 29 was the 24 bits.
+- **Starts**: slot 2 starts at frame 1051 (was 1050), slot 3 at 1291 (was 1290): at 64 bits the comparison in 0x1d670 lets a position reached at the frame's own count through only if the stored double was not rounded up.
+- **New golden** `re/golden/run5`: regprobe.py, uninterrupted. regprobe passed an instruction limit to Unicorn, which then calls a hook per instruction; without it the capture is about 7 times faster (first 200 frames byte-identical).
+  Its frames 1 and 2 equal the recompile, so the "uninitialised stack" artefact of the old goldens is gone (not looked into further).
+- **Old goldens**: against run4 the new recompile differs in 1563 of frames 1-1585 and in none of 1586-5818. Changed per slot: 395/417, 633/633, 240/240, 295/295.
+- **Port**: `fpu24.js` and `curve64.js` gone; `curve.js` takes the rounding direction; `sprite.js` blends in integers (the original's packed multiplication = blue rounded to nearest, red and green cut); sun, purple, warp rewritten;
+  `timeline.js clock(count, rc)` and `reached` follow the rounding.
+- One mistake on the way, found by the 70 Hz comparison only (frames 2861 and 2871, 5 and 7 pixels): point 50 of slot 2's coil sits where a cosine is 0 but for its last bits, and 42 - radius lies halfway between two float32. Those bits decide; the 64-bit model is used there.
+- **Check that would have caught it**: `tools/cw_check.mjs`.
+- **Checks on the final code**: port_par 5818/5818, timing 0, recompile against run5 0 differing (all frames from 1, 111 s); rate_test 11281/11281, timing 0, against a new 70 Hz reference (`rate_ref.mjs`, 724 s on a busy machine);
+  seektest native 11281/11281 on noise and 728/728 jumps, recorded 5818/5818 and 746/746; perf slots 0-3: 2.2, 2.3, 3.3, 5.4 ms/frame. Stage tools, 0 differing: warp_check, glenz_check, glenz_frame_check, load3ds_check,
+  fpu64_check, thingie_check 1931 1960 11, slot_frame_check 1931 1960, cloth_check 2544 2560, rings_check to 3860, rings_all_check 3796 3900, tunnel_check to 4850. Not run: port_test as one chain, rings_draw_check, the amokk and soejler tools.
+  fftest: in 14 stretches of 4.5-6 s, one or more in every part, every frame that was current at a display refresh was shown at it, 4276 of 4276: 59-60 different pictures a second in the parts that run at the native rate (45 in the first stretch, which begins with a still picture). One check failed once (the text of the page read before its first refresh, in the test, not the player), passed when repeated. `--parts` and `--refs` are new, so that one run holds the browser for less than three minutes.
+  Not checked: the sound, Chrome, real hardware.
+
