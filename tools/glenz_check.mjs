@@ -9,8 +9,8 @@ import { multiply, normaliseColumns, rotationPart, transform as transform64 } fr
 import { localMatrix } from '../web/js/three/keyframer.js';
 import { bakeMesh, weld, normals } from '../web/js/three/mesh.js';
 import * as X53 from '../web/js/fpu53.js';
-import { vertexLengths, localTime, layerScale, breathe, camera, layerScales, layerView, localTime24, camera24, projection, screenCentre, cameraSpace, project, faceDepth, frontFaces } from '../web/js/scenes/glenz.js';
-const FIRST = +(process.argv[2] || 1291), LAST = +(process.argv[3] || 1585);
+import { vertexLengths, localTime, layerScale, breathe, camera, layerScales, layerView, projection, screenCentre, cameraSpace, project, faceDepth, frontFaces } from '../web/js/scenes/glenz.js';
+const FIRST = +(process.argv[2] || 1292), LAST = +(process.argv[3] || 1585);
 const scene3ds = load3ds(fs.readFileSync(new URL('../re/assets/OBJEKKT.3DS', import.meta.url))), local = localMatrix(scene3ds.nodes[0]);
 const mesh = load3ds(fs.readFileSync(new URL('../re/assets/OBJEKKT.3DS', import.meta.url))).meshes[0];
 const baked = bakeMesh(X53, mesh), n = baked.positions.length / 3;
@@ -27,7 +27,7 @@ for (let k = FIRST; k <= LAST; k++) {
   breathe(baked.positions, L, s, 2, out);
   let nd = 0; recs(0x782adc).forEach((v, i) => { for (let c = 0; c < 3; c++) if (!f32eq(o.rdf32(v + 4 * c), out[3 * i + c])) nd++; });
   if (nd) { if (bad++ < 4) console.log(k, 'layer 7 positions differing', nd, 's', s); } else ok++;
-  { const C = k === 1290 ? camera24(localTime24(t, o.rdf64(self + 4))) : camera(tl, 2), V = layerView(C, layerScales(2)[7]), m = o.rdu32(0x782adc);
+  { const C = k === 1291 ? camera(localTime(t, o.rdf64(self + 4), 0), 0) : camera(tl, 2), V = layerView(C, layerScales(2)[7]), m = o.rdu32(0x782adc);
     const W = multiply(local, V, 0);
     for (let i = 0; i < 16; i++) if (!Object.is(o.rdf32(m + 0xb8 + 4 * i), local[i])) nd0++;
     const sc = o.rdu32(0x782ad4), P = projection(V, o.rdf32(sc + 0xc), o.rdf32(sc + 0x10)), WP = multiply(local, P, 0);
@@ -59,7 +59,7 @@ console.log(`breathing, layer 7 (mesh 0x782adc positions) frames ${FIRST}-${LAST
   const { lightVector, shadeIndex, camera: cam, localTime: lt } = await import('../web/js/scenes/glenz.js');
   let frames = 0, bad = 0, distinct = 0;
   o.goto(FIRST - 1);
-  for (let k = Math.max(FIRST, 1291); k <= LAST; k++) {
+  for (let k = Math.max(FIRST, 1292); k <= LAST; k++) {
     o.step(); const { self, t } = o.lastRender, L = lightVector(cam(lt(t, o.rdf64(self + 4), 2), 2), 2);
     const R = Float32Array.from({ length: 16 }, (_, i) => o.rdf32(0x17e3d18 + 4 * i)), fa = o.rdu32(o.rdu32(0x782adc) + 0x24);
     const byIdx = new Map(), byCol = new Map(); let nd = 0;
@@ -77,14 +77,14 @@ console.log(`breathing, layer 7 (mesh 0x782adc positions) frames ${FIRST}-${LAST
 {
   const G = await import('../web/js/scenes/glenz.js');
   const st = new G.GlenzState(); let frames = 0, bad = 0, skipped = 0;
-  o.goto(1289);
-  for (let k = 1290; k <= LAST; k++) {
+  o.goto(1290);
+  for (let k = 1291; k <= LAST; k++) {
     o.step(); const { self, t } = o.lastRender, p = 0x782ae8;
-    if (k === 1290) st.setup(o.rdf64(p + 4));
+    if (k === 1291) st.setup(o.rdf64(p + 4));
     // cue detection from the part object (the timeline's cue counts are wired later): a changed flash/fade time = an event
     if (o.rdf64(p + 0x14) !== st.flashTime) st.event([0xa18, 0xa1c, 0xa2a, 0xb0a, 0xb18, 0xb1c, 0xb2a][cueN++], o.rdf64(p + 0x14));
     if (o.rdf64(p + 0x34) !== st.fadeTime) st.event(0xb30, o.rdf64(p + 0x34));
-    if (k < FIRST || k === 1290) { skipped++; continue; }
+    if (k < FIRST || k === 1291) { skipped++; continue; }
     const tl = G.localTime(t, st.t0, 2), L = G.lightVector(G.camera(tl, 2), 2);
     const pal = G.layerPalette(G.layerColours(st.brightness(t, RCP), RCP), 7, RCP);
     const R = Float32Array.from({ length: 16 }, (_, i) => o.rdf32(0x17e3d18 + 4 * i)), fa = o.rdu32(o.rdu32(0x782adc) + 0x24);
@@ -92,7 +92,7 @@ console.log(`breathing, layer 7 (mesh 0x782adc positions) frames ${FIRST}-${LAST
     for (let f = 0; f < nf; f++) { const rec = o.rdu32(fa + 4 * f); if (o.rdu32(rec + 0x50) !== pal[G.shadeIndex([0, 1, 2].map(c => o.rdf32(rec + 0x10 + 4 * c)), R, L)]) nd++; }
     frames++; if (nd) { if (bad++ < 4) console.log(k, 'face colours differing', nd); }
   }
-  console.log(`face colours (face +0x50 = layer-7 palette[shadeIndex]) frames ${Math.max(FIRST, 1291)}-${LAST}: exact ${frames - bad}, differing ${bad}`);
+  console.log(`face colours (face +0x50 = layer-7 palette[shadeIndex]) frames ${Math.max(FIRST, 1292)}-${LAST}: exact ${frames - bad}, differing ${bad}`);
 }
 // background: glenzb.png decoded by web/js/png.js vs the oracle's picture object 0x782ae4 (indices +0x10, palette +0x1c), and
 // the final frames' pixels that equal the expanded background (the rest are covered by the layers: not a proof, a sanity count)
@@ -101,10 +101,10 @@ console.log(`breathing, layer 7 (mesh 0x782adc positions) frames ${FIRST}-${LAST
   const { expandBackground } = await import('../web/js/scenes/glenz.js');
   const files = readDat(fs.readFileSync(new URL('../KKOWBOY.DAT', import.meta.url)));
   const png = await decodePng(files.get('glenzb.png'), b => zlib.inflateSync(b));
-  o.goto(1290); const bg = o.rdu32(0x782ae4), pix = o.rdu32(bg + 0x10);
+  o.goto(1291); const bg = o.rdu32(0x782ae4), pix = o.rdu32(bg + 0x10);
   let pd = 0; for (let i = 0; i < 512 * 256; i++) if (o.rd8(pix + i) !== png.pixels[i]) pd++;
   let cd = 0; for (let i = 0; i < 768; i++) if (o.rd8(bg + 0x1c + i) !== png.palette[i]) cd++;
   const surf = expandBackground(png, new Uint32Array(512 * 256)), fr = new Uint8Array(512 * 256 * 3); o.frame(fr);
   let same = 0; for (let i = 0; i < 512 * 256; i++) { const v = surf[i]; if (fr[3 * i + 2] === ((v >> 16) & 255) && fr[3 * i + 1] === ((v >> 8) & 255) && fr[3 * i] === (v & 255)) same++; }
-  console.log(`background glenzb.png: index bytes ${pd}/131072 and palette bytes ${cd}/768 differing from the oracle's picture object; frame 1290 pixels equal to the expanded background: ${same}/131072`);
+  console.log(`background glenzb.png: index bytes ${pd}/131072 and palette bytes ${cd}/768 differing from the oracle's picture object; frame 1291 pixels equal to the expanded background: ${same}/131072`);
 }

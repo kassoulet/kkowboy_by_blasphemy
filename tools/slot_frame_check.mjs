@@ -6,21 +6,21 @@ import { createOracle } from '../re/oracle/oracle.mjs';
 import { loadAssets } from './assets.mjs';
 import { Demo } from '../web/js/demo.js';
 import { clearBorder, surfaceToBgr } from '../web/js/surface.js';
-import { SCRIPT, startCounts, clock64, frameCount } from '../web/js/timeline.js';
+import { SCRIPT, startCounts, clock, frameCount } from '../web/js/timeline.js';
 const FIRST = +(process.argv[2] || 1586), LAST = +(process.argv[3] || 1930), STEP = +(process.argv[4] || 1);
 const slot = startCounts.findLastIndex(c => c < frameCount(FIRST)), part = new Demo(await loadAssets()).parts[slot], S = SCRIPT[slot], done = new Set();
-part.setup(clock64(startCounts[slot]));
+part.setup(clock(startCounts[slot]));
 const o = createOracle(), surface = new Uint32Array(512 * 256), a = new Uint8Array(512 * 256 * 3), b = new Uint8Array(512 * 256 * 3);
 let ok = 0, bad = 0, ms = 0; o.goto(FIRST - 1);
 for (let k = FIRST; k <= LAST; k++) {
   o.step(); const c = frameCount(k);
   for (const pos of Object.keys(S.events)) if (S.events[pos] < c && !done.has(pos)) {
     done.add(pos); let j = k; while (S.events[pos] < frameCount(j)) j--;   // a cue may use the last frame rendered before it (slot 5)
-    if (slot === 5) part.render(clock64(frameCount(j)), surface);
-    part.event(+pos, clock64(S.events[pos]));
+    if (slot === 5) part.render(clock(frameCount(j)), surface);
+    part.event(+pos, clock(S.events[pos]));
   }
   if ((k - FIRST) % STEP) continue;
-  const p0 = performance.now(); part.render(k === FIRST && part.constructor.resetsFpu ? c * 100 / 70 : clock64(c), surface); ms += performance.now() - p0;
+  const p0 = performance.now(); part.render(k === FIRST && part.constructor.resetsFpu ? c * 100 / 70 : clock(c), surface); ms += performance.now() - p0;
   if (!part.ownBorder) clearBorder(surface);
   surfaceToBgr(surface, a); o.frame(b); let d = 0, first = -1;
   for (let i = 0; i < a.length; i += 3) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) { d++; if (first < 0) first = i / 3; }

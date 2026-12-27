@@ -8,7 +8,7 @@ import { pow64, gradient64, projection, cameraSpace, project, frontFaces, clipPo
 import { fixed, gradient, outcodes } from './amokk.js';
 import { EPS, plus32, slopeUp, startUp, store32 } from '../round.js';
 import { blendPicture } from './blob.js';
-import { Curves64 } from '../curve64.js';
+import { Curves } from '../curve.js';
 import { drawLineAdditive, lineTable } from '../line.js';
 import { multiply, rotateX, rotateY, rotationZ, transform, translate } from '../three/matrix64.js';
 import { CLOCK, Random } from '../random.js';
@@ -244,7 +244,7 @@ const BACKGROUND = 0x821c48, WORD_X = 42, WORD_STEP = 96, WORD_Y = 58;
 export class RingsScene {
   static resetsFpu = true;   // setup puts the FPU back to round to nearest: the first frame, its clock included, runs that way
   // words: spiral1.png .. spiral4.png decoded
-  constructor(words) { this.pictures = words; this.palettes = ringPalettes(); this.cylinder = wireCylinder(); this.tube = tubePoints(); this.state = new RingsState(); this.curves = new Curves64(); }
+  constructor(words) { this.pictures = words; this.palettes = ringPalettes(); this.cylinder = wireCylinder(); this.tube = tubePoints(); this.state = new RingsState(); this.curves = new Curves(); }
   setup(t0) {
     this.t0 = t0; this.state.setup(t0); this.mode = 0; this.lineTable = lineTable(0.5, 0);
     this.curves.rounding = 0; this.curves.setup(2);

@@ -4,8 +4,7 @@
 //   R = rotation part of the axes matrix (0x43ef0), B = R transposed (0x44260), C = R * B (0x43b50),
 //   S = scale(1/C[0], 1/C[5], 1/C[10]) (0x44070), T1 = translate(-pivot), T2 = translate(-origin) (0x43df0),
 //   bake = ((T2 * B) * S) * T1, every vertex = vertex * bake (0x3ae50).
-// All of it runs at load time, under the x87 model X: fpu53.js (doubles standing in for the CW 0x37f the loads ran at; not at the
-// captured run's CW 0; fpu24.js gives 48 of 432 coordinates 1 ulp off).
+// All of it runs at load time, under the x87 model X: fpu53.js (doubles standing in for control word 0x37f).
 import { identity, multiply, transform } from '../matrix.js';
 const F = Math.fround;
 

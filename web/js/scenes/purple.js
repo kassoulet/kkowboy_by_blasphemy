@@ -2,40 +2,29 @@
 // on a teal background that fades in from black.
 // Original: part vtable 0x1058d4: load 0x2dfc0 (the three sprites), setup(t0) 0x2e0c0, render(t) 0x2e120, event 0x2e720.
 //
-// The part also builds, every frame, a 3D curve of 1024 points (a ring of radius ~80 wound with two rippling loops, tilted and
-// slowly turning) whose brightness falls with the cube of the depth and flashes on six music cues; it is drawn with the additive
-// antialiased curve plotter (curve.js). In this run, however, the x87 is at 24-bit precision (README), the plotter's fixed-point
-// conversion collapses every coordinate to 0, and all of those splats pile up on the top-left 2x2 pixels: only pixel (1,1)
-// survives the flip's border blanking. Reproduced as is: the whole curve is still computed (its subdivision depends on the
-// projected points), it just lands in one corner.
-import * as X from '../fpu24.js';
+// Every frame a 3D curve of 1024 points (a ring of radius ~80 wound with two rippling loops, tilted and slowly turning) is drawn behind them with the additive
+// antialiased curve plotter (curve.js); its brightness falls with the cube of the depth and flashes on six music cues.
+// x87: 64-bit precision, round to nearest. The values of a frame go through the 64-bit model, those of a point through doubles (see round.js).
+import * as E from '../fpu64.js';
+import { sin, cos } from '../libm.js';
 import { drawSprite, fade } from '../sprite.js';
 import { Curves } from '../curve.js';
-import { multiply, rotateX, rotateY, translate, transform } from '../matrix.js';
+import { multiply, rotateX, rotateY, translate, transform } from '../three/matrix64.js';
+import { gradient64, pow64 } from './glenz.js';
 
 const W = 512, H = 256, NPOINTS = 1024;
-const F = Math.fround;
+const F = Math.fround, r = x => E.ext(x), mul = (a, b) => E.mul(a, b, 0), add = (a, b) => E.add(a, b, 0), sub = (a, b) => E.sub(a, b, 0), f32 = x => E.toF32(x, 0), f64 = x => E.toF64(x, 0);
+const TAU = 2 * Math.PI;
 
-// palette for the curve brightness: 256 steps from (0,0,0) to (30,70,110) (0x50380: float accumulation from 0.5, truncated),
-// as 0x00RRGGBB
-export function gradient(from, to, count) {
-  const inv = X.div(1, count), pal = new Uint32Array(count);
-  const d = [0, 1, 2].map(c => F(X.mul(X.sub(F(to[c]), F(from[c])), inv)));
-  const v = [0, 1, 2].map(c => F(X.add(F(from[c]), 0.5)));
-  for (let i = 0; i < count; i++) {
-    const rgb = [0, 0, 0];
-    for (let c = 0; c < 3; c++) { rgb[c] = X.trunc(v[c]) & 255; v[c] = F(X.add(v[c], d[c])); }
-    pal[i] = (rgb[0] << 16 | rgb[1] << 8 | rgb[2]) >>> 0;
-  }
-  return pal;
-}
+// palette for a curve's brightness: 256 steps from black to a colour, as 0x00RRGGBB
+export function glow(to) { const Q = gradient64(new Uint8Array(768), [0, 0, 0], to, 0, 256, 0); return Uint32Array.from({ length: 256 }, (_, i) => Q[3 * i] << 16 | Q[3 * i + 1] << 8 | Q[3 * i + 2]); }
 
 export class PurpleScene {
   // sprites: makeSprite() of os1.png, os2.png, os3.png
   constructor(sprites) {
     this.sprites = sprites;
-    this.curves = new Curves(X);
-    this.palette = gradient([0, 0, 0], [30, 70, 110], 256);
+    this.curves = new Curves(0);
+    this.palette = glow([30, 70, 110]);
     this.points = Array.from({ length: NPOINTS }, () => ({ x: 0, y: 0, c: 0 }));
     this.shape = Array.from({ length: NPOINTS }, (_, i) => PurpleScene.pointShape(i));
     this.t0 = 0; this.flashTime = 0; this.flash = 0; this.decay = 0;
@@ -55,55 +44,38 @@ export class PurpleScene {
 
   // what does not change with time at point i of the curve: the original computes it again for every picture
   static pointShape(i) {
-    const a = X.mul(i, 12.566370614359172), b = X.mul(a, 0.001953125);      // 4 pi i, and that / 512
-    const c = X.mul(i, 6.283185307179586);                                   // 2 pi i
+    const b = TAU * i / 256, c = TAU * i / 4, w = TAU * i / 1024;   // turns: 4 and 256 loops, and once around the ring
     // a small loop of radius r1 around a ring of radius r2: (3 cos b, r1 sin b) and (r1 cos b, 3 sin b) give the two radii R1, R2
-    const r1 = X.mul(X.add(X.mul(X.sin(X.mul(c, 0.015625)), 0.4), 0.6), 20);
-    const sb = X.sin(b), cb = X.cos(b);
-    const y1 = X.mul(r1, sb), x1 = X.mul(cb, 3);
-    const R1 = X.sqrt(X.add(X.mul(y1, y1), X.mul(x1, x1)));
-    const x2 = X.mul(r1, cb), y2 = X.mul(sb, 3);
-    const R2 = X.sqrt(X.add(X.mul(y2, y2), X.mul(x2, x2)));
-    const e = X.mul(i, 43.982297150257104);                                  // 14 pi i
-    const q = X.mul(c, 0.25), w = X.mul(c, 0.0009765625);
-    const z = X.add(X.mul(X.sin(q), F(R1)), X.mul(X.sin(w), 20));
-    const ang = X.mul(a, 0.0009765625);
-    return { phase: X.mul(e, 0.0009765625), loop: X.mul(X.cos(q), F(R2)), bend: X.mul(X.cos(w), 10), cos: X.cos(ang), sin: X.sin(ang), z: F(z) };
-  }
-  // the 1024 points of the curve in object space (recomputed every frame), d5 = (t - t0) * 0.005
-  curvePoint(i, d5, out) {
-    const s = this.shape[i], r2 = X.mul(X.add(X.mul(X.sin(X.add(s.phase, d5)), 0.3), 0.7), 80), u = X.add(X.add(r2, s.loop), s.bend);
-    out[0] = F(X.mul(s.cos, u)); out[1] = F(X.mul(s.sin, u)); out[2] = s.z;
-    return out;
+    const r1 = (sin(TAU * i / 64) * 0.4 + 0.6) * 20, sb = sin(b), cb = cos(b);
+    const R1 = F(Math.sqrt((r1 * sb) ** 2 + (cb * 3) ** 2)), R2 = F(Math.sqrt((r1 * cb) ** 2 + (sb * 3) ** 2));
+    const ang = 2 * w;
+    return { phase: 7 * w, side: cos(c) * R2 + cos(w) * 10, cos: cos(ang), sin: sin(ang), z: F(sin(c) * R1 + sin(w) * 20) };
   }
 
   // render(t) 0x2e120 into the 32-bit surface; t in 1/100 s
   render(t, surface) {
-    const d = X.sub(t, this.t0);
+    const d = f64(sub(r(t), r(this.t0)));
     // background (3, 22, 30) * min(1, 0.0031 d)
-    const k = X.mul(d, 0.0031), s = 1 > k ? k : 1;
-    surface.fill((X.trunc(X.mul(s, 3)) & 255) << 16 | (X.trunc(X.mul(s, 22)) & 255) << 8 | (X.trunc(X.mul(s, 30)) & 255));
+    const k = f64(mul(r(d), r(0.0031))), s = r(1 > k ? k : 1), level = c => E.fist(mul(s, r(c)), 3);
+    surface.fill(level(3) << 16 | level(22) << 8 | level(30));
     // brightness: 0.8, plus a flash 0.8 * 0.5^(0.018 (t - cue)) after each cue
-    const amp = F(X.add(X.mul(X.pow(0.5, X.mul(X.sub(t, this.flashTime), this.decay)), this.flash), 0.8));
+    const amp = f32(add(mul(r(pow64(0.5, mul(sub(r(t), r(this.flashTime)), r(this.decay)), 0)), r(this.flash)), r(0.8)));
     this.curves.setPalette(this.palette);
     // camera: tilt -0.8 about x, turn 0.0031 d about y, 110 units away
-    const M = multiply(X, multiply(X, rotateX(X, F(-0.8)), rotateY(X, F(X.mul(d, 0.0031)))), translate(0, 0, 110));
-    const d5 = X.mul(d, 0.005), p = new Float32Array(3), q = new Float32Array(3);
+    const M = multiply(multiply(rotateX(F(-0.8), 0), rotateY(f32(mul(r(d), r(0.0031))), 0), 0), translate(0, 0, 110), 0);
+    const time = f64(mul(r(d), r(0.005))), bright = amp * 256 * 21952, q = [0, 0, 0];
     for (let i = 0; i < NPOINTS; i++) {
-      this.curvePoint(i, d5, p);
-      // (the original adds a velocity, itself the sum of an acceleration field that is never set: +0)
-      transform(X, M, F(p[0] + 0), F(p[1] + 0), F(p[2] + 0), q);
-      const z = q[2] < 1 ? 1 : q[2], inv = X.div(1, z), pt = this.points[i];
-      pt.x = F(X.add(X.mul(X.mul(120, q[0]), inv), 256));
-      pt.y = F(X.sub(128, X.mul(X.mul(120, q[1]), inv)));
-      const level = X.trunc(X.div(X.mul(X.mul(amp, 256), 21952), X.mul(X.mul(z, z), z)));   // 1/z^3, z = 28 -> amp * 256
-      pt.c = this.curves.log[level >= 255 ? 255 : level];
+      const { phase, side, cos: c, sin: s, z: z0 } = this.shape[i], ring = (sin(phase + time) * 0.3 + 0.7) * 80 + side, pt = this.points[i];
+      transform(M, F(c * ring), F(s * ring), z0, 0, q);
+      const z = Math.max(1, q[2]);
+      pt.x = F(120 * q[0] / z + 256); pt.y = F(128 - 120 * q[1] / z);
+      pt.c = this.curves.log[Math.min(255, Math.floor(bright / (z * z * z)))];   // 1/z^3, z = 28 -> amp * 256
     }
     this.curves.loop(surface, W, H, this.points, NPOINTS);
     drawSprite(this.sprites[0], surface, W, H, 0, 0x67, 1);
     drawSprite(this.sprites[1], surface, W, H, 0x7b, 0x2b, 1);
     drawSprite(this.sprites[2], surface, W, H, 0x110, 0x67, 1);
-    const f = F(X.mul(d, 0.0051));   // fade in over 1.96 s
+    const f = f32(mul(r(d), r(0.0051)));   // fade in over 1.96 s
     if (1 > f) fade(surface, f);
   }
 }

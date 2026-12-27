@@ -5,7 +5,7 @@
 // (render(t) is called before the done test), and the next part starts on the following frame.
 // Frames are rendered one after the other from frame 1 (the golden's first frame): state is carried from frame to frame and from
 // part to part, as in the original. Timing comes from timeline.js (the golden's tick schedule).
-import { SCRIPT, cueCount, reached, startCounts, frameCount, firstFrames, clock, clock64 } from './timeline.js';
+import { SCRIPT, cueCount, reached, startCounts, frameCount, firstFrames, clock } from './timeline.js';
 import { SunScene } from './scenes/sun.js';
 import { PurpleScene } from './scenes/purple.js';
 import { WarpScene } from './scenes/warp.js';
@@ -22,16 +22,14 @@ import { SlideInScene } from './scenes/slidein.js';
 import { clearBorder } from './surface.js';
 
 // slot 0 keeps its original interface (render(t, t0, fadeFrom, surface)); this gives it the part interface
-const BEFORE = [111, 115], SCALE = 0.41897791624069214;
+const BEFORE = [111, 115];
 class SunPart {
   constructor(scene) { this.scene = scene; this.t0 = 0; this.fadeFrom = null; }
   // The capture starts in the middle of the scene, 1.6 s in. What the scene carries over then is what the two frames before leave, starting from zero: the
-  // radii of the points off the screen, and the disc scale. Captured: the two tick counts, and the scale itself, which is 0.41897821 when computed here
-  // (7e-7 more; 35 pixels of frame 1 would be one level brighter). The emulator had computed that frame's camera distance at a higher precision.
+  // radii of the points off the screen, and the disc scale. Captured: the two tick counts.
   setup(t0) {
     this.t0 = t0; this.fadeFrom = null; this.scene.scale = 0; this.scene.radius.fill(0);
-    for (const count of BEFORE) this.follow(clock(count));
-    this.scene.scale = SCALE;
+    for (const count of BEFORE) this.follow(clock(count, 0));
   }
   event(pos, time) { if (pos === 0x420) this.fadeFrom = time; }
   follow(t) { this.scene.follow(t, this.t0); }
@@ -60,10 +58,10 @@ export class Demo {
     // the golden starts in the middle of slot 0, already set up
     this.slot = 0; this.started = true; this.k = 0; this.delivered = new Set();
     this.drawn = 0; this.run = 1;   // the frame in this.surface, and the first of the unbroken run of drawn frames it ends
-    // x87 control word: the captured run's CW 0 (24-bit) until slot 3's face drawers load 0xb3f (64-bit, round up), which stays;
+    // x87 rounding: to nearest (control word 0x37f, set while loading) until slot 3's face drawers load 0xb3f (round up), which stays;
     // the clock (frame time, start and event times, all read at the frame boundary) follows it
-    this.cw64 = false;
-    this.parts[0].setup(clock(startCounts[0]));
+    this.rounding = 0;
+    this.parts[0].setup(clock(startCounts[0], 0));
   }
   get ported() { return this.parts.length; }
   static firstFrame(s) { return firstFrames[s]; }
@@ -71,7 +69,7 @@ export class Demo {
   static owner(k, n) { return Demo.slotOf(k) === 11 ? 0 : k % n; }
   static slotOf(k) { let s = firstFrames.length - 1; while (firstFrames[s] > k) s--; return s; }
   // jump: the next step() draws the first frame of slot s
-  startAt(s) { this.slot = s; this.started = false; this.k = firstFrames[s] - 1; this.cw64 = s > 3; this.delivered.clear(); }
+  startAt(s) { this.slot = s; this.started = false; this.k = firstFrames[s] - 1; this.rounding = s > 3 ? 2 : 0; this.delivered.clear(); }
   // get ready to show frame k, from any state: goes to the start of its part when that is behind or in another part. Returns the first frame that
   // has to be drawn, k itself in most parts (see warmUp in soejler.js and tunnel.js); the ones before it only need step(false).
   aim(k) {
@@ -83,19 +81,19 @@ export class Demo {
   // render frame k = this.k + 1 into this.surface (with the flip's border blanking); returns the slot that rendered it.
   // draw = false: only what the next frames need
   step(draw = true) {
-    const clk = this.cw64 ? clock64 : clock, k = ++this.k, c = frameCount(k); let t = clk(c);
+    const rc = this.rounding, clk = count => clock(count, rc), k = ++this.k, c = frameCount(k); let t = clk(c);
     const s = this.slot;
     if (!this.started) {
       if (s >= this.parts.length) throw new Error('frame ' + k + ': slot ' + s + ' is not ported yet');
       this.parts[s].setup(clk(startCounts[s])); this.started = true;
-      if (this.parts[s].constructor.resetsFpu) t = c * 100 / 70;   // the clock is read again after setup, at round to nearest
+      if (this.parts[s].constructor.resetsFpu) t = clock(c, 0);   // the clock is read again after setup, at round to nearest
     }
     const ev = SCRIPT[s].events;
     for (const pos of Object.keys(ev).map(Number).sort((a, b) => ev[a] - ev[b]))
-      if (reached(ev[pos], c, this.cw64) && !this.delivered.has(s + ':' + pos)) { this.delivered.add(s + ':' + pos); this.parts[s].event(pos, clk(ev[pos])); }
+      if (reached(ev[pos], c, rc) && !this.delivered.has(s + ':' + pos)) { this.delivered.add(s + ':' + pos); this.parts[s].event(pos, clk(ev[pos])); }
     this.time = t;
     if (draw) { this.parts[s].render(t, this.surface); if (this.drawn !== k - 1) this.run = k; this.drawn = k; } else this.parts[s].follow?.(t);
-    const over = reached(cueCount(SCRIPT[s].endPos), c, this.cw64); if (s === 3) this.cw64 = true;
+    const over = reached(cueCount(SCRIPT[s].endPos), c, rc); if (s === 3) this.rounding = 2;
     if (draw && !this.parts[s].ownBorder) clearBorder(this.surface);   // slot 4 flips a taller buffer: other border
     if (over && s + 1 < this.parts.length) { this.slot++; this.started = false; }
     return s;

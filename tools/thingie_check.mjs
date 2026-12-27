@@ -8,10 +8,10 @@ import { loadAssets } from './assets.mjs';
 import { Demo } from '../web/js/demo.js';
 import { drawFlat } from '../web/js/scenes/glenz.js';
 import { drawLineSubtractive } from '../web/js/line.js';
-import { SCRIPT, startCounts, clock64, frameCount } from '../web/js/timeline.js';
+import { SCRIPT, startCounts, clock, frameCount } from '../web/js/timeline.js';
 const FIRST = +(process.argv[2] || 1931), LAST = +(process.argv[3] || 2153), STEP = +(process.argv[4] || 1), WIRE = 0x45030, FLAT = 0x45500, SIZE = 512 * 256;
 const o = createOracle(), ind = o.R.H.ind, part = new Demo(await loadAssets()).parts[5], same = (a, b) => Object.is(Math.fround(a), Math.fround(b));
-part.setup(clock64(startCounts[5]));
+part.setup(clock(startCounts[5]));
 const bad = {}, note = (k, what, n, extra = '') => { const b = bad[what] ||= { frames: 0, shown: 0 }; if (n) { b.frames++; if (b.shown++ < 3) console.log(k, what, 'differing', n, extra); } };
 const buf = () => { const m = o.R.m8; return new Uint32Array(m.buffer, m.byteOffset + o.rdu32(o.rdu32(0x10bc7c) + 0x10), SIZE); };
 const port = new Uint32Array(SIZE), scratch = new Uint32Array(SIZE); let list = [], pending = null, on = false, rc = 0, drawn, wrong, firstWrong;
@@ -30,9 +30,9 @@ o.R.H.ind = a => {
 o.goto(FIRST - 1); let first = true, turned = false;
 for (let k = FIRST; k <= LAST; k++) {
   const go = (k - FIRST) % STEP === 0; list = []; pending = null; on = go; rc = 0; drawn = wrong = 0; firstWrong = ''; o.step(); on = false;
-  if (!turned && frameCount(k) > 5214) { turned = true; let j = k; while (frameCount(j) > 5214) j--; part.render(clock64(frameCount(j)), scratch); part.event(0xf0a, clock64(5214)); }
+  if (!turned && frameCount(k) > 5214) { turned = true; let j = k; while (frameCount(j) > 5214) j--; part.render(clock(frameCount(j)), scratch); part.event(0xf0a, clock(5214)); }
   if (!go) continue;
-  const self = o.lastRender.self; part.render(clock64(frameCount(k)), scratch);
+  const self = o.lastRender.self; part.render(clock(frameCount(k)), scratch);
   if (first) { first = false; const T = o.rdu32(0x17f8b30), m = o.rdu32(0x7829f0), fa = o.rdu32(m + 0x24); let a = 0, b = 0;
     for (let i = 0; i < 256; i++) if (o.rdu32(T + 4 * i) !== part.lineTable[i]) a++; const M = part.meshes[0].masks; for (let i = 0; i < M.length; i++) if (o.rdu32(o.rdu32(fa + 4 * i) + 0x54) !== M[i]) b++; note(k, 'line table', a); note(k, 'crease masks', b, 'of ' + M.length); }
   let d = 0; for (let i = 0; i < 16; i++) if (!same(o.rdf32(self + 0x38 + 4 * i), part.view[i])) d++; note(k, 'view', d);

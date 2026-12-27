@@ -1,7 +1,7 @@
-// scenes/glenz.js - script slot 3 (render 0x2f540, frames 1290-1585): objekkt.3ds ("Hedra01") drawn as 8 translucent layers over
+// scenes/glenz.js - script slot 3 (render 0x2f540, frames 1291-1585): objekkt.3ds ("Hedra01") drawn as 8 translucent layers over
 // the glenzb.png blueprint. GlenzScene (end of file) draws whole frames; each stage below names the routine it ports.
-// x87: from the first face drawn (frame 1290) the demo runs at CW 0xb3f (64-bit precision, round up) except inside 0x3d000, which
-// starts with finit (0x37f, round to nearest) until the next face drawer reloads 0xb3f. Arithmetic here uses fpu64.js pairs with
+// x87: 64-bit precision; round to nearest (control word 0x37f) up to the first face drawn (frame 1291), then round up (0xb3f) except inside 0x3d000, which
+// starts with finit (0x37f again) until the next face drawer reloads 0xb3f. Arithmetic here uses fpu64.js pairs with
 // the rounding mode `rc` of the caller (2 = up).
 import * as E from '../fpu64.js';
 import { EPS, less32, plus32, slopeUp, startUp, store32, sum32, whole } from '../round.js';
@@ -50,16 +50,6 @@ export function camera(tl, rc) {
 export function layerScales(rc) { const s = [1]; for (let i = 1; i < 8; i++) s.push(E.toF32(E.mul(r(s[i - 1]), r(0.8), rc), rc)); return s; }
 // view matrix of layer i: scale(s_i) * C, computed after 0x3d000's finit (round to nearest)
 export const layerView = (C, s) => multiply(scale(s), C, 0);
-// the part's first frame (1290) runs its start (local time, camera) before any face drawer has set CW 0xb3f: the captured run's
-// CW 0 is still in force (24-bit precision, round to nearest), modelled by fpu24.js through matrix.js
-import * as X24 from '../fpu24.js';
-import * as M24 from '../matrix.js';
-export const localTime24 = (t, t0) => X24.sub(t, t0);
-export function camera24(tl) {
-  const angle = k => Math.fround(X24.mul(tl, k));
-  const ry = M24.rotateY(X24, angle(0.0091)), rx = M24.rotateX(X24, angle(0.003));
-  return M24.multiply(X24, M24.multiply(X24, rx, ry), M24.translate(30, -10, 75));
-}
 // projection set-up of the scene draw 0x3ea80 (start): screen centre (w/2 - 0.5, h/2 - 0.5) at 0x17e3cac; the scene keeps the view
 // matrix (+0x40) and view * scale(sx, sy, 1) (+0x80; sx, sy = the scene's projection scales at +0xc/+0x10); each mesh's matrices
 // are local * view (+0xf8) and local * (view * scale) (+0x138). Round to nearest (after 0x3d000's finit).
@@ -96,7 +86,7 @@ export function shadeIndex(normal, R, L, rc = 0) {   // rc: slot 10 shades at ro
   return E.fist(E.sub(r(128), v, rc), rc) & 0xff;
 }
 
-// ---- flash and palettes (round-up era; frame 1290's start, at CW 0, is not modelled here) ----
+// ---- flash and palettes ----
 // Watcom pow 0x50c00 for a non-integer exponent (0x50d09 + exp 0x61272): l = fyl2x(|x|, ln2*y) (raw), y2 = l*log2(e),
 // n = frndint(y2) by rc, 2^(y2-n) - 1 (raw f2xm1), + 1, * 2^n; returned through a double store
 export function pow64(x, y, rc) {
@@ -317,16 +307,16 @@ export class GlenzScene {
   }
   setup(t0) { this.state.setup(t0); this.first = true; }
   event(pos, time) { this.state.event(pos, time); }
-  follow() { this.first = false; }   // the first frame's camera is computed at another precision
+  follow() { this.first = false; }   // the first frame starts with another rounding
   render(t, surface) {
     const st = this.state, faces = this.mesh.faces, n = this.n;
     surface.set(this.background);
-    const tl = localTime(t, st.t0, 2), C = this.first ? camera24(localTime24(t, st.t0)) : camera(tl, 2);
+    const rc = this.first ? 0 : 2, tl = localTime(t, st.t0, rc), C = camera(tl, rc), L = lightVector(C, rc), cols = layerColours(st.brightness(t, rc), rc), sc = layerScales(2);
     this.first = false;
-    const L = lightVector(C, 2), cols = layerColours(st.brightness(t, 2), 2), sc = layerScales(2);
     for (let i = 0; i < 8; i++) {
-      breathe(this.base, this.lengths, layerScale(tl, i, 2), 2, this.pos);
-      const fn = normals(this.pos, faces, this.ring, 1).faceNormals, pal = layerPalette(cols, i, 2);
+      const mode = i ? 2 : rc;   // the first layer's faces switch the first frame to round up
+      breathe(this.base, this.lengths, layerScale(tl, i, mode), mode, this.pos);
+      const fn = normals(this.pos, faces, this.ring, 1).faceNormals, pal = layerPalette(cols, i, mode);
       const WP = multiply(this.local, projection(layerView(C, sc[i]), SCALE_X, SCALE_Y), 0);
       const cs = cameraSpace(WP, this.pos, this.cs), sp = project(cs, this.sp);
       for (const f of frontFaces(cs, faces)) {

@@ -10,7 +10,7 @@ import { AnimatedCamera, AnimatedNode } from '../three/tracks.js';
 import { multiply, normaliseColumns, rotateX, rotationPart, rotationZ, transform } from '../three/matrix64.js';
 import { projection, cameraSpace, project, frontFaces, outcode, clipPolygon, gradient64, shadeIndex, lightVector, drawFlat } from './glenz.js';
 import { fillPolygon } from './soejler.js';
-import { Curves64 } from '../curve64.js';
+import { Curves } from '../curve.js';
 import { drawLineSubtractive, lineTable } from '../line.js';
 const UP = 2, r = x => E.ext(x), add = (a, b) => E.add(a, b, UP), sub = (a, b) => E.sub(a, b, UP), mul = (a, b) => E.mul(a, b, UP), div = (a, b) => E.div(a, b, UP);
 const f32 = x => E.toF32(x, UP), f64 = x => E.toF64(x, UP), F = Math.fround;
@@ -96,7 +96,7 @@ export class HairScene {
       m.masks = Uint8Array.from({ length: m.faces.length / 4 }, (_, f) => [0, 1, 2].reduce((mask, c) => { const g = neighbours[3 * f + c]; return g < 0 || g > f ? mask | 1 << c : mask; }, 0));   // each edge once
       return m;
     });
-    const ball = mesh('Hair'); this.ball = ball.node; this.hairs = new Hairs(ball.base, ball.vertexNormals, this.ball.matrix(0, 0)); this.curves = new Curves64();
+    const ball = mesh('Hair'); this.ball = ball.node; this.hairs = new Hairs(ball.base, ball.vertexNormals, this.ball.matrix(0, 0)); this.curves = new Curves();
   }
   setup(t0) {
     this.t0 = t0; this.last = 0; this.flareOffset = -22; this.hairs.reset();

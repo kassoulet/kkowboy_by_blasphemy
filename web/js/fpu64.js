@@ -1,5 +1,5 @@
-// fpu64.js - the x87 as the demo runs it from frame 1290 on (script slot 3 onward): precision control 64 bits (extended mantissa)
-// and a directed rounding control (CW 0xb3f: round up; 0x1f3f = toward zero around frndint). Every add/sub/mul/div/sqrt result is
+// fpu64.js - the x87 as the demo runs it: precision control 64 bits (extended mantissa), rounding to nearest at first (control word 0x37f, slots 0-2) and
+// up from the first 3D face on (0xb3f, slot 3 onward), toward zero around the conversions to integer (0x1f..). Every add/sub/mul/div/sqrt result is
 // rounded once, by the rounding control, to a 64-bit mantissa and kept in the register; stores to float32/float64 and integer
 // conversions round that exact register value by the rounding control.
 // A register value is modelled as a pair {h, l}: h the nearest double, l the (small) rest, h + l exact on the 64-bit grid

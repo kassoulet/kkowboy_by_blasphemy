@@ -1,6 +1,7 @@
 // curve.js - the demo's antialiased curves: closed Catmull-Rom loops through a list of 2D points, each Hermite segment cut into
 // 8.8 fixed-point steps and plotted as 2x2 bilinear splats that ADD a colour to the 32-bit surface with per-channel saturation.
 // Original routines: tables 0x35880 (called by a part's setup), loop 0x36550, segment 0x361f0, plotter 0x36b26 (32-bit surface).
+// Slots 1, 2 (loops), 6, 9 and 10 (single segments).
 //
 // Intensities live in a log domain so that "weight x weight x brightness" is a sum of table entries:
 //   LOG[i] (0x106828) = floor(64 * (1 - ln(i/256) / ln(0.005))) for i/256 > 0.005, else 0     (0..63)
@@ -9,17 +10,17 @@
 // on a cleared bit). The three tables are one block of memory in the original: an EXP index past 255 reads the palette's bytes,
 // which this module reproduces by keeping them in one byte array (`mem`).
 //
-// Fixed-point conversion uses the "magic number" trick (x + 1.5 * 2^52, low dword of the double). The parts that use curves in
-// script slots 0-2 run with the x87 at 24-bit precision (README), where that sum keeps only 24 bits: every coordinate becomes 0,
-// so all splats land on pixels (0,0)-(1,1). That is what the golden shows (pixel (1,1), the others are blanked by the flip) and
-// what this module computes, through the precision model passed in (`fpu`, fpu24.js for those parts).
-const F = Math.fround;
-const MAGIC = 6755399441055744;   // 1.5 * 2^52 (0x10681c)
-const d64 = new Float64Array(1), u32 = new Uint32Array(d64.buffer), i32 = new Int32Array(d64.buffer);
+// The x87 works at 64-bit precision, rounding to nearest in slots 1 and 2 and until the first face of slot 9, up elsewhere (`rounding`).
+// Coordinates become fixed point with the "magic number" trick (x + 1.5 * 2^52, low dword of the double), which rounds the same way.
+import * as E from './fpu64.js';
+import { less32, plus32, trunc48 } from './round.js';
+const F = Math.fround, r = x => E.ext(x), UP = 2;
+let mode = UP;   // rounding mode of the call in progress (Curves.rounding)
+const f32 = x => E.toF32(x, mode), mul = (a, b) => E.mul(a, b, mode), add = (a, b) => E.add(a, b, mode), sub = (a, b) => E.sub(a, b, mode);
 
 export class Curves {
-  constructor(fpu) {
-    this.X = fpu;
+  constructor(rounding = UP) {   // 0: to nearest, 2: up
+    this.rounding = rounding;
     this.mem = new Uint8Array(0x600);                  // 0x106828: LOG[256], EXP[256], PALETTE[256 x 4]
     this.log = this.mem.subarray(0, 256);
     this.palette = new Uint32Array(this.mem.buffer, 0x200, 256);
@@ -27,69 +28,61 @@ export class Curves {
     this.colour = 0;                                   // 0x1067e4: colour accumulator (16.16), a global kept between segments
   }
 
-  // 0x35880(gain): LOG and EXP tables and the Hermite basis for 4, 8, ..., 512 steps per segment (load/setup time; same precision)
+  // 0x35880(gain), run by a part's setup
   setup(gain) {
-    const X = this.X, mem = this.mem;
-    const lnMin = F(X.fyl2x(0.005, Math.LN2));         // ln(0.005)
+    mode = this.rounding;
+    const mem = this.mem, LN2 = r(Math.LN2), lnMin = r(f32(E.fyl2x(r(0.005), LN2)));
     for (let i = 0; i < 256; i++) {
-      const v = F(X.mul(i, 0.00390625));
-      mem[i] = v > F(0.005) ? X.trunc(X.floor(X.mul(X.sub(1, X.div(X.fyl2x(v, Math.LN2), lnMin)), 64))) & 255 : 0;
+      const v = i / 256;
+      mem[i] = v > Math.fround(0.005) ? Math.floor(E.toF64(mul(sub(r(1), E.div(E.fyl2x(r(v), LN2), lnMin, mode)), r(64)), mode)) & 255 : 0;
     }
-    const scale = F(X.mul(F(gain), 8));
+    const scale = mul(r(Math.fround(gain * 8)), r(256));
     for (let k = 0; k < 256; k++) {
-      const x = X.mul(X.sub(1, X.add(X.mul(k, 0.015625), -3)), lnMin);   // ln(0.005) * (4 - k/64)
-      const y = X.mul(Math.LOG2E, x), e = X.add(1, X.f2xm1(y % 1)) * Math.pow(2, Math.trunc(y));   // e^x: fprem, f2xm1, fscale
-      let v = F(X.floor(X.mul(e, X.mul(scale, 256))));
-      if (v >= 255) v = F(255);
-      mem[0x100 + k] = X.trunc(v) & 255;
+      const y = mul(r(Math.LOG2E), mul(sub(r(1), r(k * 0.015625 - 3)), lnMin)), n = E.roundInt(y, 3), m = 2 ** n;
+      const p = add(r(1), E.f2xm1(sub(y, r(n))));
+      mem[0x100 + k] = Math.min(255, Math.floor(E.toF64(mul({ h: p.h * m, l: p.l * m }, scale), mode)));
     }
     this.levels = [];
     for (let steps = 4; steps <= 512; steps *= 2) {
-      const basis = new Float32Array((steps + 1) * 4), inv = X.div(1, steps);
-      let s = 0;
-      for (let j = 0; j <= steps; j++) {
-        const s2x2 = X.mul(X.mul(s, 2), s), s3x2 = X.mul(s2x2, s), s2x3 = X.mul(X.mul(s, 3), s);
-        const s2 = X.mul(s, s), s3 = X.mul(s2, s), s3x2neg = X.mul(X.mul(X.mul(s, -2), s), s);
-        basis[4 * j] = X.mul(X.add(X.sub(s3x2, s2x3), 1), 256);             // h00 = 2s^3 - 3s^2 + 1
-        basis[4 * j + 1] = X.mul(X.add(X.sub(s3, s2x2), s), 256);           // h10 = s^3 - 2s^2 + s
-        basis[4 * j + 2] = X.mul(X.add(s2x3, s3x2neg), 256);                // h01 = 3s^2 - 2s^3
-        basis[4 * j + 3] = X.mul(X.sub(s3, s2), 256);                       // h11 = s^3 - s^2
-        s = X.add(s, inv);
+      const basis = new Float32Array((steps + 1) * 4);
+      for (let j = 0; j <= steps; j++) {   // Hermite basis * 256: exact in a double (s is a fraction of 512), then a float32
+        const s = j / steps, s2 = s * s, s3 = s2 * s;
+        [2 * s3 - 3 * s2 + 1, s3 - 2 * s2 + s, 3 * s2 - 2 * s3, s3 - s2].forEach((b, c) => { basis[4 * j + c] = f32(r(b * 256)); });
       }
       this.levels.push({ steps, colourStep: 0x10000 / steps | 0, basis, colourBase: this.log[Math.min(255, 256 / steps | 0)] });
     }
   }
-
   // the palette a part installs before drawing (0x368f0 masks it)
   setPalette(pal) { for (let i = 0; i < 256; i++) this.palette[i] = pal[i] & 0xfefeff; }
 
-  // 8.8 fixed point of a basis dot product (low dword of x + 1.5 * 2^52)
+  // 8.8 fixed point of a basis dot product
   fixed(row, b, p0, t0, p1, t1) {
-    const X = this.X;
-    const s = X.add(X.mul(b[row], p0), X.add(X.mul(b[row + 1], t0), X.add(X.mul(b[row + 2], p1), X.mul(b[row + 3], t1))));
-    d64[0] = X.add(s, MAGIC);
-    return i32[0];
+    const s = b[row] * p0 + (b[row + 1] * t0 + (b[row + 2] * p1 + b[row + 3] * t1)), n = Math.round(s), off = Math.abs(s - n);   // each product is exact
+    if (mode === 0 ? off < 0.499 : off > 1e-6) return (mode === 0 ? n : Math.ceil(s)) | 0;
+    const x = add(mul(r(b[row]), r(p0)), add(mul(r(b[row + 1]), r(t0)), add(mul(r(b[row + 2]), r(p1)), mul(r(b[row + 3]), r(t1)))));   // too close to tell: the x87's own sum
+    if (mode === UP) return E.roundInt(x, UP) | 0;
+    return E.roundInt(r(E.roundInt({ h: x.h * 2048, l: x.l * 2048 }, 0) / 2048), 0) | 0;   // to nearest twice: in the register (steps of 2^-11 next to 1.5 * 2^52), then in the stored double
   }
 
   // one Hermite segment p0 -> p1 with tangents t0, t1 ({x, y}) and log-brightness c0 -> c1 (0x361f0 + 0x36b26)
   segment(surface, w, h, pitch, p0, t0, c0, p1, t1, c1) {
-    const X = this.X;
-    // subdivision from a rough length: |m - p0| + |m - p1|, m = (p0 + t0)/2 + p1/2 - t1/2, in steps of 8 pixels
-    const half = v => X.mul(v, 0.5);
-    const mx = X.sub(X.add(X.add(half(p0.x), half(t0.x)), half(p1.x)), half(t1.x));
-    const my = X.sub(X.add(X.add(half(p0.y), half(t0.y)), half(p1.y)), half(t1.y));
-    const dist = (p) => { const dy = X.sub(my, p.y), dx = X.sub(mx, p.x); return X.sqrt(X.add(X.mul(dy, dy), X.mul(dx, dx))); };
-    const len = X.trunc(X.mul(X.add(dist(p0), dist(p1)), 0.125));
-    let lv = this.levels[0], i = 0;
-    if (lv.steps < len) {
-      do { i++; lv = this.levels[i]; } while (i < 7 && len > lv.steps);
-    }
-    if (i === 7) {
-      // past 256 steps the original adds the start colour to the accumulator left by the previous segment instead of resetting it
-      this.colour = (this.colour + ((lv.colourBase + c0) << 16)) | 0;
-    } else this.colour = ((c0 + lv.colourBase) << 16) | 0;
-    const dColour = Math.imul(c1 - c0, lv.colourStep);
-    this.plot(surface, w, h, pitch, lv, dColour, p0, t0, p1, t1);
+    // subdivision from a rough length: |m - p0| + |m - p1|, m = (p0 + t0)/2 + p1/2 - t1/2, in steps of 8 pixels; every step of m is stored as float32
+    mode = this.rounding;
+    let mx, my;
+    if (mode === 0) { mx = F(F(F(p0.x / 2 + t0.x / 2) + p1.x / 2) - t1.x / 2); my = F(F(F(p0.y / 2 + t0.y / 2) + p1.y / 2) - t1.y / 2); }
+    else { const mid = (p, t, q, u) => less32(plus32(plus32(p / 2, t / 2), q / 2), u / 2); mx = mid(p0.x, t0.x, p1.x, t1.x); my = mid(p0.y, t0.y, p1.y, t1.y); }
+    const ax = mx - p0.x, ay = my - p0.y, bx = mx - p1.x, by = my - p1.y;
+    let len = trunc48((Math.sqrt(ay * ay + ax * ax) + Math.sqrt(by * by + bx * bx)) * 0.125); if (len !== len) len = this.steps(p0, t0, p1, t1);
+    let i = 0; while (i < 7 && this.levels[i].steps < len) i++;
+    const lv = this.levels[i], base = (lv.colourBase + c0) << 16;
+    // past 256 steps the original adds the start colour to the accumulator left by the previous segment instead of resetting it
+    this.colour = i === 7 ? (this.colour + base) | 0 : base;
+    this.plot(surface, w, h, pitch, lv, Math.imul(c1 - c0, lv.colourStep), p0, t0, p1, t1);
+  }
+  steps(p0, t0, p1, t1) {   // the rough length in steps of 8 pixels, by the x87 model
+    const mid = c => f32(sub(r(f32(add(r(f32(add(r(p0[c] / 2), r(t0[c] / 2)))), r(p1[c] / 2)))), r(t1[c] / 2))), mx = mid('x'), my = mid('y');
+    const dist = p => { const dy = sub(r(my), r(p.y)), dx = sub(r(mx), r(p.x)); return E.sqrt(add(mul(dy, dy), mul(dx, dx)), mode); };
+    return E.roundInt(mul(add(dist(p0), dist(p1)), r(0.125)), 3);
   }
 
   // 0x36b26: walk the basis rows; between two rows, 8 linear sub-steps (starting half a sub-step in) each splat a 2x2 block
@@ -121,8 +114,8 @@ export class Curves {
   // closed loop through pts[0..n-1] ({x, y, c}), tangents (p[i+1] - p[i-1]) / 2 (0x36550), on a w x h image whose rows are
   // `pitch` pixels apart (the plotter hardcodes 2048 bytes = 512 pixels, whatever the image width)
   loop(surface, w, h, pts, n, pitch = 512) {
-    const X = this.X;
-    const tangent = (a, b) => ({ x: X.mul(X.sub(a.x, b.x), 0.5), y: X.mul(X.sub(a.y, b.y), 0.5) });
+    // differences and halves are stored as float32
+    const tangent = (a, b) => ({ x: F(a.x - b.x) * 0.5, y: F(a.y - b.y) * 0.5 });
     let t0 = tangent(pts[1], pts[n - 1]);
     for (let i = 0; i < n; i++) {
       const next = pts[(i + 1) % n], t1 = tangent(pts[(i + 2) % n], pts[i]);

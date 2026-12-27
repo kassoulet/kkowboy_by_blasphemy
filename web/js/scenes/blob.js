@@ -4,7 +4,7 @@
 // x87: the whole part runs at CW 0xb3f (64-bit precision, round up); it never calls 0x3d000.
 import * as E from '../fpu64.js';
 import { EPS, less32, trunc48, up32 } from '../round.js';
-import { Curves64 } from '../curve64.js';
+import { Curves } from '../curve.js';
 import { multiply, rotateX, rotateY, rotationZ, scale, transform, translate } from '../three/matrix64.js';
 import { expandBackground, gradient64, pow64 } from './glenz.js';
 const r = x => E.ext(x), UP = 2, f32 = x => E.toF32(x, UP), mul = (a, b) => E.mul(a, b, UP), add = (a, b) => E.add(a, b, UP), sub = (a, b) => E.sub(a, b, UP);
@@ -42,7 +42,7 @@ export class BlobScene {
   constructor(background, top, bottom) {
     this.background = expandBackground(background, new Uint32Array(512 * 256)); this.top = top; this.bottom = bottom;
     this.ripple = rippleTable(); this.field = new Float32Array(N * N * N).fill(-1);   // the grid's faces stay at -1: contours always close
-    this.coords = Array.from({ length: N }, (_, i) => coord(i)); this.curves = new Curves64();
+    this.coords = Array.from({ length: N }, (_, i) => coord(i)); this.curves = new Curves();
     const Q = gradient64(new Uint8Array(768), [0, 0, 0], [195, 225, 255], 0, 256, UP);
     this.palette = Uint32Array.from({ length: 256 }, (_, k) => Q[3 * k] << 16 | Q[3 * k + 1] << 8 | Q[3 * k + 2]);
     // crossing points: edge 0 and edge 1 of every cell corner, with the two neighbours on the contour

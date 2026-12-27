@@ -7,7 +7,7 @@ import { createOracle, openGolden } from '../re/oracle/oracle.mjs';
 import { loadAssets } from './assets.mjs';
 import { Demo } from '../web/js/demo.js';
 import { surfaceToBgr } from '../web/js/surface.js';
-import { clock, clock64, frameCount } from '../web/js/timeline.js';
+import { clock, frameCount } from '../web/js/timeline.js';
 const FIRST = +(process.argv[2] || 1), LAST = +(process.argv[3] || 1289);
 const assets = await loadAssets();
 const o = createOracle(), gold = openGolden(), demo = new Demo(assets);
