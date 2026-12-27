@@ -1,5 +1,16 @@
 # kkowboy (Blasphemy & Purple) - reverse engineering + bit-exact web port
 
+<!-- screenshots -->
+<p align="center">
+<a href="https://kassoulet.github.io/kkowboy_by_blasphemy/"><img src="figures/screenshots/1.webp" width="24%" alt="Screenshot 1"></a>
+<a href="https://kassoulet.github.io/kkowboy_by_blasphemy/"><img src="figures/screenshots/2.webp" width="24%" alt="Screenshot 2"></a>
+<a href="https://kassoulet.github.io/kkowboy_by_blasphemy/"><img src="figures/screenshots/3.webp" width="24%" alt="Screenshot 3"></a>
+<a href="https://kassoulet.github.io/kkowboy_by_blasphemy/"><img src="figures/screenshots/4.webp" width="24%" alt="Screenshot 4"></a>
+</p>
+
+Pictures of the web port. [Play it in the browser](https://kassoulet.github.io/kkowboy_by_blasphemy/).
+<!-- /screenshots -->
+
 Player: https://kassoulet.github.io/kkowboy_by_blasphemy/ - a readable JavaScript port of all 13 parts (`web/js/`), computed live, checked frame by frame against the
 emulated original (below). A static recompile of the program is kept offline (`re/`) as the reference; the site does not ship it.
 
