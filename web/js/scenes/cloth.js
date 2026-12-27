@@ -85,6 +85,13 @@ export class ClothScene {
       u0 += du0; v0 += dv0; s0 += ds0; u1 += du1; v1 += dv1; s1 += ds1;
     }
   }
+  // the state after a frame, to go on from there later (Demo.save)
+  static SAVE_EVERY = 50;
+  save() {
+    const { t0, background, written, near, push, extra, hit, angle } = this, ring = this.texture.slice(TEXT_ROW * 1024, (TEXT_ROW + TEXT_H) * 1024);   // the rest of the texture is blank
+    return { t0, plain: { background, written, near, push, extra, hit, angle }, ring, y: this.y.slice(), z: this.z.slice() };
+  }
+  load(s) { this.setup(s.t0); Object.assign(this, s.plain); this.texture.set(s.ring, TEXT_ROW * 1024); this.y.set(s.y); this.z.set(s.z); }
   // what a frame leaves for the next one, without drawing (seeking)
   follow(t) { this.render(t, null); }
   render(t, surface) {

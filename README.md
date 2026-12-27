@@ -138,12 +138,24 @@ slot 12's second pass (brightness times a value that stays 0) is left out becaus
 - **Two schedules**: the native one is the player's. The captured one (`web/js/data/ticks.js`, 5818 pictures, 1 to 5 ticks each) is used by the node tools that compare with the emulated run
   (`tools/recorded.mjs`), and gives slots 7 and 11 their ticks. Reference for the native one: `node re/oracle/rate_ref.mjs REF` runs the recompile on it (327 s; 724 s on a busy machine), `node tools/rate_test.mjs REF` compares:
   **11281/11281 pictures equal**, part and clock too (44 s, three processes, 2026-12-27, reference made again after the correction). There is no emulator capture at this rate, only the recompile, which equals the emulator on the captured schedule.
-- **Seek**: `Demo.aim(k)` goes to the start of the part and follows its state without drawing (`follow` in slots 0, 3, 5, 7, 9, 10, 11; the other parts are functions of time and cues). No
+- **Seek**: `Demo.aim(k)` goes to the start of the part, or to a saved state within it, and follows its state without drawing (`follow` in slots 0, 3, 5, 7, 9, 10, 11; the other parts are functions of time and cues). No
   snapshots of the original are used. Slot 8 shows pixels of the previous frame in 24 frames (gaps between polygons; 12 on the captured schedule), so that one is drawn too; slot 11 needs up to 56 frames drawn
   before the target. These numbers are measured on this schedule, not derived.
   `node tools/seektest.mjs` (`RECORDED=1` for the captured schedule): 728/728 jumps equal to the chained run on the native schedule, 746/746 on the captured one
   (frames round every part's start, middle and end, every frame of slot 11, 150 random ones, abandoned jumps, short skips), and 11281/11281 and 5818/5818 frames of a run where the surface is filled
   with noise before every frame that is said not to need the one before it. Run again on 2026-12-27, after the correction. Longest jump in node 1.9 s, three processes running, load average about 10.
+- **Faster jumps** (2026-12-27): slots 7, 10 and 11 took up to 1.5 s, because a jump ran through the part from its start. The port now keeps its own state there every 50 frames, in slot 11 every 8 frames together with the
+  picture. The workers make these states in idle moments after the page has loaded (`Demo.saveAhead`), the slowest stretch first; nothing is stored in a file. It takes 6.6 s in node for the worker that does all three
+  slots, and 34 MB there; the other two workers keep only the small states of slots 7 and 10. Until they are ready, a jump goes the old way. No picture changed: `seektest.mjs` makes every jump twice, 728/728
+  without and 731/731 with the states (a few of the jumps meant to be abandoned halfway get there first, and count), longest 1184 and 158 ms in node.
+  From `seekTo` to the right picture in headless Firefox, longest of the same 12 places (`node tools/jumptest.mjs`, one run each, load average 1.9-2.7 before, 4.0-4.2 after, so the gain is if anything larger):
+
+  | | before | now |
+  |---|---|---|
+  | at the moment the page is ready | 1468 ms | 1502 ms |
+  | 3 s later | not measured | 1069 ms (slot 11's middle; the other slots at most 384) |
+  | one page, paused after 5 s of playing | 1429 ms | 713 ms |
+  | the same page, while playing | 1529 ms | 213 ms |
 - **Speed** (`node tools/perf.mjs`, one thread, 2026-12-27, load average 2-3 in its last minute; the budget is the schedule's mean time per frame, and three workers share the frames, except slot 11's):
 
   | slot | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
@@ -156,7 +168,7 @@ slot 12's second pass (brightness times a value that stays 0) is left out becaus
   interval round to it, otherwise run the exact model `fpu64.js` as before. Slots 1 and 2 no longer recompute the parts of their curves that do not depend on time. Processor time per frame before / after, in node (different loads,
   so only the order of magnitude counts): slot 2 21 / 6, slot 4 38 / 15, slot 5 36 / 14, slot 8 34 / 17, slot 12 24 / 10 ms.
 - **Browser test** (`node tools/fftest.mjs`, headless snap Firefox, 61 refreshes/s, 2026-12-27, run in pieces with `--parts`, load average 2-5): In 14 stretches of 4.5-6 s, one or more in every part, every frame that was current at a display refresh was shown at it, 4276 of 4276: 59-60 different pictures a second in the parts that run at the native rate (45 in the first stretch, which begins with a still picture). One check failed once (the text of the page read before its first refresh, in the test, not the player), passed when repeated. A 60 Hz screen
-  cannot show all 70. Pause holds clock and frame; 35/35 seeks show the right frame with 0 differing canvas bytes against the chained run in node, longest 1.4 s; end of the music and playing again work; no console error.
+  cannot show all 70. Pause holds clock and frame; 35/35 seeks show the right frame with 0 differing canvas bytes against the chained run in node, longest 1.4 s (0.3 s since the saved states; the whole test repeated with them, all passed); end of the music and playing again work; no console error.
   With more load (8-14) three runs on 2026-12-26, on versions a little slower, had one to three parts under the test's limit of 95 % on time (worst: slot 9, 248 of 342); not tried on a slower machine.
 - **Firefox**: the page froze for good in 3 test runs while the clock read `AudioContext.outputLatency`; without it 60/60 loads play. So in Firefox the picture is early by
   the sound output's delay (not measured); other browsers still use the value.

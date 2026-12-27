@@ -67,6 +67,7 @@ function seek(t) { base = Math.max(0, Math.min(DUR - 0.01, t)); settling = true;
 
 // ---- pictures ----
 const queue = new Map(), image = ctx.createImageData(512, 256);   // computed, not yet due: at most AHEAD frames
+let request = null, arrived = 0;
 let ready = false, jump = 0, asked = '', shown = -1, shownJump = -1, ms = 0; // for tools/fftest.mjs: frames that were the current one at a display refresh, shown at that refresh, shown after it (a later one was current by then)
 let lastDue = -1; const stats = { due: 0, onTime: 0, late: 0, refreshes: 0, behind: 0 };   // behind: frames between the current one and the one on the screen, summed over the refreshes
 const WORKERS = +(query.get('workers') || 3); let waiting = WORKERS;
@@ -74,9 +75,10 @@ const workers = Array.from({ length: WORKERS }, (_, i) => new Worker(`js/worker.
 for (const w of workers) { w.onerror = e => console.error('port worker', e.message); w.onmessage = received; }
 function received(e) {
   const m = e.data; if (m.ready) { if (--waiting) return; ready = true; $('go').textContent = 'Click or press Space to start (sound on)'; ask(); window.demoReady = true; return; }
+  if (m.jump === jump && arrived !== jump) { arrived = jump; for (const w of workers) w.postMessage({ ...request, arrived: true }); }   // the first picture after a jump
   if (m.jump === jump) { queue.set(m.k, m.pixels); ms = ms ? ms * 0.95 + m.ms * 0.05 : m.ms; }
 }
-const ask = () => { if (!ready) return; const from = frameAt(clock()), to = Math.min(LAST, from + (playing ? AHEAD : 0)), id = jump + ':' + from + '-' + to; if (id !== asked) { asked = id; for (const w of workers) w.postMessage({ jump, from, to }); } };
+const ask = () => { if (!ready) return; const from = frameAt(clock()), to = Math.min(LAST, from + (playing ? AHEAD : 0)), id = jump + ':' + from + '-' + to; if (id !== asked) { asked = id; request = { jump, from, to }; for (const w of workers) w.postMessage(request); } };
 function draw() {
   const k = frameAt(clock()); if (playing && k !== lastDue) { stats.due++; lastDue = k; }
   let best = -1; for (const q of queue.keys()) if (q <= k && q > best) best = q;

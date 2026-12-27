@@ -1,6 +1,6 @@
 // scenes/hair.js - script slot 10 (render 0x2d960, frames 4147-4839): hair.3ds, a hairy ball between two wire tubes inside a dark sphere, seen by the
 // file's own camera. Every point of the "hair" object carries one hair: its tip is a mass on a spring and lags behind the turning ball, the hair is
-// a curve from skin to tip. A flare is added over the ball. The tips are simulated frame by frame, so a jump has to replay from the start of the part.
+// a curve from skin to tip. A flare is added over the ball. The tips are simulated frame by frame, so a jump has to replay from the start of the part or from a saved state.
 // x87: 64-bit precision, round up for the whole part (left by the earlier parts' face drawers); load-time tables at round to nearest.
 import * as E from '../fpu64.js';
 import * as X53 from '../fpu53.js';
@@ -153,6 +153,16 @@ export class HairScene {
     this.hairs.draw(surface, view, this.curves);
     const iz = div(r(1), r(at[2])), x = f32(add(mul(mul(r(ZOOM), r(at[0])), iz), r(CX))), y = f32(sub(r(CY), mul(mul(r(ZOOM), r(at[1])), iz)));
     addScaled(surface, 512, 256, this.flare, x, y, f32(mul(r(at[2]), r(0.018))));
+  }
+  // the state after a frame, to go on from there later (Demo.save)
+  static SAVE_EVERY = 50;
+  save() {
+    const { t0, last, flareOffset, spinZ, spinX, hairs } = this;
+    return { t0, last, flareOffset, spinZ: { ...spinZ }, spinX: { ...spinX }, tips: hairs.tips.slice(), speeds: hairs.speeds.slice() };
+  }
+  load(s) {
+    this.setup(s.t0); this.last = s.last; this.flareOffset = s.flareOffset; this.spinZ = { ...s.spinZ }; this.spinX = { ...s.spinX };
+    this.hairs.tips.set(s.tips); this.hairs.speeds.set(s.speeds);
   }
   // what a frame leaves for the next one, without drawing (seeking)
   follow(t) { this.advance(t); }

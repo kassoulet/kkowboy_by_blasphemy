@@ -1,6 +1,6 @@
 // scenes/tunnel.js - script slot 11 (render 0x222e0, tunnel 0x252a0, frames 4840-5148): a flight through a winding textured tube whose picture is
 // smeared out from the vanishing point, with two credits pictures. The surface is never cleared: every frame is drawn over the smeared last one,
-// the first one over the last picture of slot 10 (see `takeOver`), and the position is advanced in whole steps per frame, so a jump has to replay from there.
+// the first one over the last picture of slot 10 (see `takeOver`), and the position is advanced in whole steps per frame, so a jump has to replay from there or from a saved state.
 // x87: 64-bit precision, round up for the whole part; the tube is made at load at round to nearest.
 import * as E from '../fpu64.js';
 import { drawPerspective } from './soejler.js';
@@ -191,6 +191,17 @@ export class TunnelScene {
   // The part has a surface of its own, which overlaps the screen surface in memory: it begins 0x22800 bytes = 69 rows before it. So it starts with
   // the last picture of slot 10, 69 rows lower, under black rows. The tube leaves some of it visible for four frames.
   takeOver(surface) { surface.copyWithin(69 * 512, 0, (256 - 69) * 512); surface.fill(0, 0, 69 * 512); this.fresh = false; }
+  // the state after a frame, to go on from there later (Demo.save, which adds the picture: the next frame is drawn over it)
+  static SAVE_EVERY = 8; static SAVE_PICTURE = true;
+  save() {
+    const { t0, last, showCredits, ring, offset, travelled, firstPoint, firstFace, extra } = this, points = new Float32Array(8 * this.points.length);
+    this.points.forEach((q, i) => points.set([q.x, q.y, q.z, q.sx, q.sy, q.flags, q.u, q.v], 8 * i));   // all of them were stored as float32 or are small integers
+    return { t0, plain: { last, showCredits, ring, offset, travelled, firstPoint, firstFace, extra, fresh: false }, points, depths: this.depths.slice(), keys: this.keys.slice(), order: this.order.slice() };
+  }
+  load(s) {
+    this.t0 = s.t0; Object.assign(this, s.plain); this.depths.set(s.depths); this.keys.set(s.keys); this.order.set(s.order);
+    this.points.forEach((q, i) => { const p = s.points, j = 8 * i; q.x = p[j]; q.y = p[j + 1]; q.z = p[j + 2]; q.sx = p[j + 3]; q.sy = p[j + 4]; q.flags = p[j + 5]; q.u = p[j + 6]; q.v = p[j + 7]; });
+  }
   // what a frame leaves in the point records and sort arrays for the next one, without drawing (seeking). For the picture see warmUp
   follow(t) { rounding = 2; this.fresh = false; const time = this.time(t); if (time < 1000) this.drawTunnel(time, null); }
   time(t) { return f64(mul(sub(r(t), r(this.t0)), r(0.25))); }

@@ -698,3 +698,13 @@ Slot 2 (frames 1050-1289) turned out much larger than slot 1; this session mappe
   fftest: in 14 stretches of 4.5-6 s, one or more in every part, every frame that was current at a display refresh was shown at it, 4276 of 4276: 59-60 different pictures a second in the parts that run at the native rate (45 in the first stretch, which begins with a still picture). One check failed once (the text of the page read before its first refresh, in the test, not the player), passed when repeated. `--parts` and `--refs` are new, so that one run holds the browser for less than three minutes.
   Not checked: the sound, Chrome, real hardware.
 
+
+## Session 32 (2026-12-27): faster jumps
+- **Where the time went** (node, quiet): following the state of a whole part costs 933 ms in slot 7, 724 in slot 10, 601 in slot 11, at most 150 in all others; slot 11 adds up to 56 drawn frames at 16-20 ms. The 5.6 s at frame 10164
+  seen earlier were a busy computer: the same jump takes 1.2 s in node with three processes and 1.5 s in Firefox.
+- **Saved states**: `save()` / `load()` in cloth.js, hair.js, tunnel.js; `Demo.save` after a frame, `Demo.load`, and `Demo.aim` picks the nearest one. `load` runs the part's `setup` first where that makes tables (curves). A state of slot 11 holds the
+  picture and is only kept when the picture is that of an unbroken run as long as `warmUp` asks for. `Demo.saveAhead` uses a second Demo with its own three parts, so the one that draws is not touched.
+- **Order**: worker 0 begins with frames 248-308 of slot 11, then slots 10 and 7, then the rest of slot 11 (6.6 s in node, 74 states, 33.5 MB; array memory of the process 19 -> 59 MB including the helper's own parts and surface, which are dropped at the end).
+- After a jump the other workers wait until the picture has arrived: with their work going on beside it, jumps on a new page took longer (2020 against 1503 ms, but at load 5.1 against 3.8).
+- **Checks on the final code**: rate_test 11281/11281, timing 0; seektest 11281/11281 on noise, 728/728 and 731/731; port_par 5818/5818, timing 0, golden 0; with RECORDED=1 5818/5818, 746/746 and 752/752; fftest in three pieces all passed, 35/35 seeks with 0 differing bytes, longest 0.3 s,
+  every frame on time in all stretches; `tools/jumptest.mjs` (new) in the README. Not checked: Chrome, a slow machine, one worker (`?workers=1`).

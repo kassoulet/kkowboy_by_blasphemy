@@ -46,14 +46,17 @@ export class Demo {
   //   soejler: SOEJLER.3DS bytes, tuntex2r / tuntex3r / stefenv / pillds4: *.PNG decoded,
   //   spirals: [SPIRAL1.PNG .. SPIRAL4.PNG] decoded, hair: HAIR.3DS bytes, oraflare: ORAFLARE.PNG decoded,
   //   indi: INDI.PNG, credits: [CREDITS1.PNG, CREDITS2.PNG] decoded, slidein: SLIDEIN.3DS bytes, endscr: ENDSCR.PNG decoded }
-  constructor(assets) {
-    this.parts = [new SunPart(new SunScene(assets.rast, assets.logo)), new PurpleScene(assets.os), new WarpScene(),
-      new GlenzScene(assets.objekkt, assets.glenzb), new AmokkScene(assets.amokk, assets.circles, assets.cldsmap),
-      new ThingieScene(assets.thingie, assets.coloursp, assets.clrtext), new BlobScene(assets.kkbback, assets.kkbtop, assets.kkbbot),
-      new ClothScene(assets.abc, assets.font, assets.topleft, assets.botleft, assets.right),
-      new SoejlerScene(assets.soejler, assets.tuntex2r, assets.tuntex3r, assets.stefenv, assets.pillds4),
-      new RingsScene(assets.spirals), new HairScene(assets.hair, assets.oraflare),
-      new TunnelScene(assets.indi, assets.credits), new SlideInScene(assets.slidein, assets.endscr)];
+  // only: the slots this one is for (saveAhead); saved: the store it shares
+  constructor(assets, only = null, saved = new Map()) {
+    this.assets = assets; this.saved = saved;
+    const make = [() => new SunPart(new SunScene(assets.rast, assets.logo)), () => new PurpleScene(assets.os), () => new WarpScene(),
+      () => new GlenzScene(assets.objekkt, assets.glenzb), () => new AmokkScene(assets.amokk, assets.circles, assets.cldsmap),
+      () => new ThingieScene(assets.thingie, assets.coloursp, assets.clrtext), () => new BlobScene(assets.kkbback, assets.kkbtop, assets.kkbbot),
+      () => new ClothScene(assets.abc, assets.font, assets.topleft, assets.botleft, assets.right),
+      () => new SoejlerScene(assets.soejler, assets.tuntex2r, assets.tuntex3r, assets.stefenv, assets.pillds4),
+      () => new RingsScene(assets.spirals), () => new HairScene(assets.hair, assets.oraflare),
+      () => new TunnelScene(assets.indi, assets.credits), () => new SlideInScene(assets.slidein, assets.endscr)];
+    this.parts = make.map((part, s) => !only || only.includes(s) ? part() : null);
     this.surface = new Uint32Array(512 * 256);
     // the golden starts in the middle of slot 0, already set up
     this.slot = 0; this.started = true; this.k = 0; this.delivered = new Set();
@@ -61,7 +64,7 @@ export class Demo {
     // x87 rounding: to nearest (control word 0x37f, set while loading) until slot 3's face drawers load 0xb3f (round up), which stays;
     // the clock (frame time, start and event times, all read at the frame boundary) follows it
     this.rounding = 0;
-    this.parts[0].setup(clock(startCounts[0], 0));
+    this.parts[0]?.setup(clock(startCounts[0], 0));
   }
   get ported() { return this.parts.length; }
   static firstFrame(s) { return firstFrames[s]; }
@@ -70,12 +73,37 @@ export class Demo {
   static slotOf(k) { let s = firstFrames.length - 1; while (firstFrames[s] > k) s--; return s; }
   // jump: the next step() draws the first frame of slot s
   startAt(s) { this.slot = s; this.started = false; this.k = firstFrames[s] - 1; this.rounding = s > 3 ? 2 : 0; this.delivered.clear(); }
-  // get ready to show frame k, from any state: goes to the start of its part when that is behind or in another part. Returns the first frame that
-  // has to be drawn, k itself in most parts (see warmUp in soejler.js and tunnel.js); the ones before it only need step(false).
+  // ---- saved states: slots 7, 10 and 11 go on from their last frame, so a jump into them had to run through the part from its start ----
+  // Every SAVE_EVERY frames such a part's state is kept, the first time a frame is passed, whatever for: this.saved, frame -> state. For slot 11 with the
+  // picture, and only when it is the one of an unbroken run. saved = null: none are kept or used.
+  save() {
+    const { slot: s, k } = this, part = this.parts[s], { SAVE_EVERY, SAVE_PICTURE, warmUp } = part.constructor, n = k - firstFrames[s];
+    if (!this.saved || !SAVE_EVERY || (n + 1) % SAVE_EVERY || this.saved.has(k)) return;
+    if (SAVE_PICTURE && !(this.drawn === k && this.run <= k - warmUp(n))) return;
+    this.saved.set(k, { k, slot: s, delivered: [...this.delivered], rounding: this.rounding, part: part.save(), picture: SAVE_PICTURE ? this.surface.slice() : null });
+  }
+  load(state) {
+    this.k = state.k; this.slot = state.slot; this.started = true; this.delivered = new Set(state.delivered); this.rounding = state.rounding; this.parts[this.slot].load(state.part);
+    if (state.picture) { this.surface.set(state.picture); this.drawn = this.k; this.run = firstFrames[this.slot] - 1; }   // as good as drawn from the start on
+  }
+  // Fills the store before anybody jumps: a Demo of its own runs through the stretches [slot, first, last frame of the slot] (all of it when they are left out).
+  // A generator, one frame per step, for idle moments
+  *saveAhead(stretches) {
+    const demo = new Demo(this.assets, [7, 10, 11], this.saved);
+    for (const [s, a = 0, b = firstFrames[s + 1] - firstFrames[s] - 1] of stretches) {
+      const from = demo.aim(firstFrames[s] + a), end = firstFrames[s] + b;   // for the start of slot 11 it begins with slot 10's last picture
+      while (demo.k < end) { demo.step(s === 11 && demo.k + 1 >= from); yield; }
+    }
+  }
+  // get ready to show frame k, from any state: goes to the start of its part, or to a saved state, when that is behind or in another part or nearer. Returns the first
+  // frame that has to be drawn, k itself in most parts (see warmUp in soejler.js and tunnel.js); the ones before it only need step(false).
   aim(k) {
     const s = Demo.slotOf(k), before = this.parts[s].constructor.warmUp?.(k - firstFrames[s]) ?? 0, from = k - before, start = Demo.slotOf(from);
     const drawn = this.drawn === this.k && this.run <= from;   // everything from there on is in the picture already
-    if (this.k >= k || this.k < firstFrames[start] - 1 || this.k >= from && !drawn) this.startAt(start);
+    const far = this.k >= k || this.k < firstFrames[start] - 1 || this.k >= from && !drawn;
+    let near = null; if (this.saved) for (const q of this.saved.values()) if (q.k < (q.picture ? k : from) && q.slot >= start && q.k > (near ? near.k : far ? 0 : this.k + (q.picture ? 0 : 10))) near = q;   // a few steps are cheaper than loading
+    if (near) { this.load(near); return Math.max(near.k + 1, from); }
+    if (far) this.startAt(start);
     return from;
   }
   // render frame k = this.k + 1 into this.surface (with the flip's border blanking); returns the slot that rendered it.
@@ -95,7 +123,7 @@ export class Demo {
     if (draw) { this.parts[s].render(t, this.surface); if (this.drawn !== k - 1) this.run = k; this.drawn = k; } else this.parts[s].follow?.(t);
     const over = reached(cueCount(SCRIPT[s].endPos), c, rc); if (s === 3) this.rounding = 2;
     if (draw && !this.parts[s].ownBorder) clearBorder(this.surface);   // slot 4 flips a taller buffer: other border
-    if (over && s + 1 < this.parts.length) { this.slot++; this.started = false; }
+    if (over && s + 1 < this.parts.length) { this.slot++; this.started = false; } else this.save();
     return s;
   }
 }
