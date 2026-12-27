@@ -14,7 +14,7 @@ const gfd = fs.openSync(GOLD + '/frames.zl', 'r'); const goff = [];
 { let o = 0; const h = Buffer.alloc(4); const sz = fs.fstatSync(gfd).size; while (o + 4 <= sz && goff.length < N + 2) { fs.readSync(gfd, h, 0, 4, o); goff.push(o + 4); o += 4 + h.readUInt32LE(0); } }
 const gold = k => { const h = Buffer.alloc(4); fs.readSync(gfd, h, 0, 4, goff[k] - 4); const z = Buffer.alloc(h.readUInt32LE(0)); fs.readSync(gfd, z, 0, z.length, goff[k]); return zlib.inflateSync(z); };
 const K0 = +(process.env.K0 || 0);
-if (process.env.PC53) R.setPC53(true);   // kkowboy runs the x87 with 24-bit precision control (CW 0x127f-like): default of x86rt
+if (process.env.PC53) R.setPC53(true);   // the snapshot's control word (0x37f) is the default
 import * as LM from './js/libm.mjs';
 if (process.env.EXC) LM.loadExc(JSON.parse(fs.readFileSync(process.env.EXC, 'utf8')));
 if (process.env.LMLOG) { LM.LOGM.m = new Map(); process.on('exit', () => fs.writeFileSync(process.env.LMLOG, JSON.stringify([...LM.LOGM.m]))); }

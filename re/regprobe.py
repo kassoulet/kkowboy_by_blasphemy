@@ -12,7 +12,7 @@ from unicorn.x86_const import *
 RG=['EAX','EBX','ECX','EDX','ESI','EDI','EBP','ESP','EIP','EFLAGS','CS','DS','ES','SS','FS','GS']
 FPR=[UC_X86_REG_FP0+i for i in range(8)]
 CKIN=os.environ.get('CKIN')
-r,mem,ar,pit,ex=pickle.load(open(os.path.expanduser('~/tmp/claude/kk/ck.pkl'),'rb')) if not CKIN else pickle.load(open(CKIN,'rb'))[:5]
+r,mem,ar,pit,ex=E.load_ck(CKIN)
 E.mu.mem_write(E.ARENA,ar); E.mu.mem_write(0,mem)
 for k,v in r.items(): E.w(k,v)
 E.files.clear(); E.files.update(ex['files']); E.nextfd[:]=ex['nextfd']; E.arena_ptr[:]=ex['arena']; E.nextsel[:]=ex['nextsel']; E.dosptr[:]=ex['dosptr']; E.vectors.update(ex['vectors']); E.keybytes[:]=[]
@@ -40,7 +40,7 @@ def snap(uc,addr,size,u):
     if os.environ.get('MEMK') and nf[0]-1==int(os.environ['MEMK']): open(OUT+'/mem.bin','wb').write(bytes(E.mu.mem_read(0,0x5400000))); print('MEM dumped',nf[0]-1,'ticks',ticks[0],flush=True); os._exit(0)
     uc.emu_stop()
 def save_ck(path):
-    fpu={'fp':[E.mu.reg_read(r) for r in FPR],'cw':E.mu.reg_read(UC_X86_REG_FPCW),'sw':E.mu.reg_read(UC_X86_REG_FPSW),'tag':E.mu.reg_read(UC_X86_REG_FPTAG)}
+    fpu=E.fpu_state()
     py={'nf':nf[0],'ticks':ticks[0],'st':dict(st),'rets':sorted(rets),'clk':E.clk[0]}
     pickle.dump(({r:E.ireg(r) for r in RG},bytes(E.mu.mem_read(0,0x5400000)),bytes(E.mu.mem_read(E.ARENA,E.arena_ptr[0]-E.ARENA)),[],{'files':E.files,'nextfd':E.nextfd,'arena':E.arena_ptr,'nextsel':E.nextsel,'dosptr':E.dosptr,'vectors':E.vectors},fpu,py),open(path,'wb'))
     print('checkpoint',path,'frame',nf[0]-1,flush=True)
@@ -80,10 +80,6 @@ if os.environ.get('RPT'):
 eip=E.ireg('EIP')
 if CKIN:
     _,_,_,_,_,fpu,py=pickle.load(open(CKIN,'rb'))
-    E.mu.reg_write(UC_X86_REG_FPCW,fpu['cw']); E.mu.reg_write(UC_X86_REG_FPTAG,fpu['tag'])
-    for rr,v in zip(FPR,fpu['fp']): E.mu.reg_write(rr,v)
-    E.mu.reg_write(UC_X86_REG_FPSW,fpu['sw'])
-    assert [E.mu.reg_read(rr) for rr in FPR]==fpu['fp'] and E.mu.reg_read(UC_X86_REG_FPSW)==fpu['sw'], 'x87 restore'
     nf[0]=py['nf']; ticks[0]=py['ticks']; st.update(py['st']); st['sk4']=1; E.clk[0]=py['clk']
     for ra in py['rets']: rets.add(ra); E.mu.hook_add(UC_HOOK_CODE,snap,begin=ra,end=ra)
 for k in range(0 if CKIN else 100000):                      # phase 1 (as snap.py)
@@ -91,21 +87,21 @@ for k in range(0 if CKIN else 100000):                      # phase 1 (as snap.p
     E.run(E.ireg('EIP'),n=PER)
     if nf[0]>=1: break
 st['phase']=2; print('phase 2 from tick',ticks[0],'clk',E.clk[0],flush=True)
-n=0
+n=0   # E.run(.., n=0): no instruction limit. The hooks stop the run; counting would make Unicorn call a hook on every instruction (7 times slower)
 while nf[0]<NF:
     n+=1
     if n%5000==0: print('chunk',n,'frames',nf[0],hex(E.u32(0x10c998)),flush=True)
     pc=E.ireg("EIP"); nb=nf[0]
-    E.run(pc,n=50_000_000)
+    E.run(pc,n=0)
     if E.ireg('EIP')==0x1d450 and st['borrow']:
-        st['borrow']=False; st['mode']='isr'; tick(); st['skip']=0; E.run(ISR,n=50_000_000)
+        st['borrow']=False; st['mode']='isr'; tick(); st['skip']=0; E.run(ISR,n=0)
         assert E.ireg('EIP')==0x1d450,hex(E.ireg('EIP'))
         ticks[0]+=1; st['debt']+=1; st['mode']='run'; st['skip']=1; print('borrowed one ISR at frame',nf[0],flush=True)
     elif E.ireg('EIP')==0x1d450 and st['deliv'] and nf[0]==nb and st['mode']=='run':
         st['mode']='isr'
         nt=d[nf[0]]; p=min(nt,st['debt']); nt-=p; st['debt']-=p
         for i in range(nt):
-            tick(); st['skip']=0; E.run(ISR,n=50_000_000)
+            tick(); st['skip']=0; E.run(ISR,n=0)
             assert E.ireg('EIP')==0x1d450,hex(E.ireg('EIP'))
             ticks[0]+=1
         st['mode']='run'; st['skip']=1

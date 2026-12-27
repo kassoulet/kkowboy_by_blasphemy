@@ -231,6 +231,22 @@ mu.hook_add(UC_HOOK_INSN,_out,None,1,0,UC_X86_INS_OUT)
 def run(start,n=0,timeout=0):
     try: mu.emu_start(start,0,timeout=timeout,count=n)
     except UcError as e: print('ERR',e,hex(ireg('EIP')))
+# ---- checkpoints ----
+# The x87 state belongs to a checkpoint: Unicorn's own control word is 0 (24-bit precision) until the program loads one. The checkpoints of Sessions 3-30 left it out,
+# so every run made from them computed slots 0-2 at 24 bits instead of the program's 64 (NOTES Session 31). A checkpoint without it is refused.
+import pickle
+WORK=os.path.expanduser(os.environ.get('KK_DIR','~/tmp/claude/kk'))
+FPR=[UC_X86_REG_FP0+i for i in range(8)]
+def fpu_state(): return {'fp':[mu.reg_read(r) for r in FPR],'cw':mu.reg_read(UC_X86_REG_FPCW),'sw':mu.reg_read(UC_X86_REG_FPSW),'tag':mu.reg_read(UC_X86_REG_FPTAG)}
+def set_fpu(s):
+    mu.reg_write(UC_X86_REG_FPCW,s['cw']); mu.reg_write(UC_X86_REG_FPTAG,s['tag'])
+    for r,v in zip(FPR,s['fp']): mu.reg_write(r,v)
+    mu.reg_write(UC_X86_REG_FPSW,s['sw'])
+    assert fpu_state()==s,'x87 state not restored'
+def load_ck(path=None):
+    c=pickle.load(open(path or WORK+'/ck.pkl','rb'))
+    assert len(c)>5 and c[5]['cw'],'checkpoint without the x87 state (control word): make it again with full.py'
+    set_fpu(c[5]); return c[:5]
 if __name__=='__main__':
     run(0x5ab60,n=int(sys.argv[1]) if len(sys.argv)>1 else 50000000)
     print('stopped eip',hex(ireg('EIP')),dict(cnt)); print(tr[-12:])

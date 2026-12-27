@@ -2,7 +2,7 @@ import os
 import pickle,struct,sys
 import emucore as E
 from unicorn import *
-r,mem,ar,pit,ex=pickle.load(open(os.path.expanduser('~/tmp/claude/kk/ck.pkl'),'rb'))
+r,mem,ar,pit,ex=E.load_ck()
 E.mu.mem_write(E.ARENA,ar)
 E.mu.mem_write(0,mem)
 for k,v in r.items(): E.w(k,v)

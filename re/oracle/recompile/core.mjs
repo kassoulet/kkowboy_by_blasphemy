@@ -17,9 +17,11 @@ export function createCore(R, G, ticks) {
   const core = {
     get k() { return K; }, get idx() { return idx; },
     setHook(f) { onFrame = f; }, setSuspend(b) { suspend = b; },
-    // memory + registers of the snapshot of the emulator at blit 0 (re/snap.py): pages = list of 4 KiB page addresses, bin = their contents
+    // memory + registers of the snapshot of the emulator at blit 0 (re/snap.py): pages = list of 4 KiB page addresses, bin = their contents,
+    // cw = the x87 control word. It decides what slots 0-2 look like; a snapshot that does not say it was made with the FPU state lost (NOTES Session 31)
     loadBase(j, bin) {
-      baseJ = j; baseBin = bin;
+      if (!j.cw) throw new Error('snapshot without the x87 control word: make it again with re/full.py and re/snap.py');
+      baseJ = j; baseBin = bin; R.setcw(j.cw);
       j.pages.forEach((p, i) => R.m8.set(bin.subarray(i * 4096, i * 4096 + 4096), p));
       R.DSL.v = j.dsl !== undefined ? j.dsl : R.rd32(0x108b14) - 1;
       const r = j.regs; G.setRegs({ eax: r.EAX | 0, ecx: r.ECX | 0, edx: r.EDX | 0, ebx: r.EBX | 0, esp: r.ESP | 0, ebp: r.EBP | 0, esi: r.ESI | 0, edi: r.EDI | 0 });

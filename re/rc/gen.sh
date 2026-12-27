@@ -1,7 +1,7 @@
 #!/bin/sh
 # re/rc/gen.sh : recompile the code of KKOWBOY.EXE (0x10000-0x6c000) -> js/kk.gen.mjs.  needs ~/tmp/claude/kk/s/flat.bin (mkflat.py) and code.dis (objdump of the image, see NOTES)
 cd "$(dirname "$0")" || exit 1
-export CLO=10000 CHI=78000 FP24=1
+export CLO=10000 CHI=78000
 ENTRIES=${ENTRIES:-$(cat entries.txt)}
 export ENTRIES
 python3 mk_fix.py ${FLAT:-$HOME/tmp/claude/kk/s/flat.bin} code.dis code.fix >/dev/null

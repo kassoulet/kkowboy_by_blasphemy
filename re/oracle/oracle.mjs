@@ -67,7 +67,7 @@ export function createOracle(dir = DIR) {
   return o;
 }
 // golden frames (re/golden/run4/frames.zl: u32 len + zlib(512*256*3 RGB) per frame)
-export function openGolden(dir = HERE + '../golden/run4') {
+export function openGolden(dir = HERE + '../golden/run5') {
   const fd = fs.openSync(dir + '/frames.zl', 'r'), off = []; let p = 0; const h = Buffer.alloc(4), sz = fs.fstatSync(fd).size;
   while (p + 4 <= sz) { fs.readSync(fd, h, 0, 4, p); off.push(p + 4); p += 4 + h.readUInt32LE(0); }
   return { count: off.length, frame(k) { const h = Buffer.alloc(4); fs.readSync(fd, h, 0, 4, off[k] - 4); const z = Buffer.alloc(h.readUInt32LE(0)); fs.readSync(fd, z, 0, z.length, off[k]); return zlib.inflateSync(z); } };
