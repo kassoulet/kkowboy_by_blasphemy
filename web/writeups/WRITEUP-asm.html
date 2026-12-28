@@ -556,10 +556,10 @@ depth:</p>
 <p>The drawing walk writes 0 into every link it follows, so the 16 KB of
 bucket heads are clean for the next frame without a separate clear. The
 <code>fistp</code> takes whatever rounding mode is live: with RC = up
-(scene 2 on) every fractional key goes to the next bucket up (nearer the
-viewer, drawn later) instead of the nearest one, which can swap faces
-that are close in depth. Another reason a port has to follow the control
-word exactly.</p>
+(frame 1291 on) every fractional key goes to the next bucket up (nearer
+the viewer, drawn later) instead of the nearest one, which can swap
+faces that are close in depth. Another reason a port has to follow the
+control word exactly.</p>
 <p>The scenes themselves come from 3D Studio files: 0x42580 fills a
 table of <code>{chunk id, parent, handler}</code> records (0x4d4d main,
 0x3d3d editor, 0x4100 mesh, 0x4110 vertices, 0x4120 faces, 0x4140

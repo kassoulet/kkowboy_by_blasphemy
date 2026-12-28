@@ -378,7 +378,7 @@ The 3D engine's sort (sorting method 1 or 2, set by 0x3e970; 0 draws in submissi
 ```
 
 The drawing walk writes 0 into every link it follows, so the 16 KB of bucket heads are clean for the next frame without a separate clear.
-The `fistp` takes whatever rounding mode is live: with RC = up (scene 2 on) every fractional key goes to the next bucket up (nearer the
+The `fistp` takes whatever rounding mode is live: with RC = up (frame 1291 on) every fractional key goes to the next bucket up (nearer the
 viewer, drawn later) instead of the nearest one, which can swap faces that are close in depth. Another reason a port has to follow the
 control word exactly.
 
